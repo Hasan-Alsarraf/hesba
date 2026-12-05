@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+.env
+.env.local
+*.log
+.superpowers/
+desktop.ini
+test-results/
+playwright-report/
+coverage/
+all_codes.txt
+all_codes.md
