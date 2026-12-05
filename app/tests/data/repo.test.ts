@@ -1,0 +1,210 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from '../../src/data/db';
+import {
+  repo, normalizePhone, RepoError, changeBus, getDeviceId, getSetting, setSetting,
+  listGroups, listMembers, listExpenses, listSettlements, previewJoinFromStart, getGroup,
+} from '../../src/data/repo';
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+});
+
+const G = { name: 'Trip', icon: '🏝', color: '#ff5e7a', currency: 'KWD' };
+const exp = (groupId: string, payerId: string, participantIds: string[], extra: object = {}) => ({
+  groupId, payerId, participantIds, amountMinor: 3000, description: 'x', category: 'food' as const,
+  occurredAt: Date.now(), forAll: true, ...extra,
+});
+
+describe('normalizePhone', () => {
+  it('adds +965 and strips spaces', () => {
+    expect(normalizePhone('5555 1234')).toBe('+96555551234');
+  });
+  it('handles 00 prefix, +, dashes, parentheses, Arabic digits', () => {
+    expect(normalizePhone('0044 (20) 7946-0958')).toBe('+442079460958');
+    expect(normalizePhone('+44 20 7946 0958')).toBe('+442079460958');
+    expect(normalizePhone('٥٥٥٥ ١٢٣٤')).toBe('+96555551234');
+    expect(normalizePhone('۵۵۵۵۱۲۳۴')).toBe('+96555551234');
+  });
+});
+
+describe('groups', () => {
+  it('creates with rev 1 and blocks currency change once an expense exists', async () => {
+    const g = await repo.createGroup(G);
+    expect(g.rev).toBe(1);
+    expect(g.deleted).toBe(false);
+    const m = await repo.addMember(g.id, { name: 'A' }, 'now');
+    await repo.updateGroup(g.id, { currency: 'USD' }); // allowed: no expenses
+    await repo.updateGroup(g.id, { currency: 'KWD' });
+    const e = await repo.saveExpense(exp(g.id, m.id, [m.id]));
+    await expect(repo.updateGroup(g.id, { currency: 'USD' })).rejects.toThrow();
+    await repo.deleteExpense(e.id);
+    await expect(repo.updateGroup(g.id, { currency: 'USD' })).rejects.toThrow(); // soft-deleted still counts
+    await repo.updateGroup(g.id, { name: 'Renamed', currency: 'KWD' });
+    const cur = await getGroup(g.id);
+    expect(cur?.name).toBe('Renamed');
+    expect(cur?.rev).toBeGreaterThan(2);
+  });
+  it('ignores protected keys and touches strictly increasing updatedAt', async () => {
+    const g = await repo.createGroup(G);
+    await repo.updateGroup(g.id, { id: 'zzz', rev: 99, deleted: true } as never);
+    const a = (await getGroup(g.id))!;
+    expect(a.id).toBe(g.id);
+    expect(a.deleted).toBe(false);
+    expect(a.rev).toBe(2);
+    await repo.updateGroup(g.id, { name: 'B' });
+    const b = (await getGroup(g.id))!;
+    expect(b.updatedAt).toBeGreaterThan(a.updatedAt);
+    expect((await listGroups()).length).toBe(1);
+  });
+});
+
+describe('members', () => {
+  it('assigns joinOrder and normalizes phone', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A', phone: '5555 1234' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B', phone: '  ' }, 'now');
+    expect([a.joinOrder, b.joinOrder]).toEqual([0, 1]);
+    expect(a.phone).toBe('+96555551234');
+    expect(b.phone).toBeUndefined();
+  });
+  it("'fromStart' joins forAll expenses and uses group.createdAt", async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const e1 = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    const e2 = await repo.saveExpense(exp(g.id, a.id, [a.id], { forAll: false }));
+    expect(await previewJoinFromStart(g.id)).toBe(1);
+    const b = await repo.addMember(g.id, { name: 'B' }, 'fromStart');
+    expect(b.joinedAt).toBe(g.createdAt);
+    const es = await listExpenses(g.id);
+    const r1 = es.find((x) => x.id === e1.id)!;
+    const r2 = es.find((x) => x.id === e2.id)!;
+    expect(r1.participantIds).toContain(b.id);
+    expect(r1.rev).toBe(2);
+    expect(r2.participantIds).not.toContain(b.id);
+  });
+  it('leave and rejoin removes leftAt', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    await repo.leaveMember(a.id, 12345);
+    expect((await listMembers(g.id))[0].leftAt).toBe(12345);
+    await repo.rejoinMember(a.id);
+    const raw = (await db.members.get(a.id))!;
+    expect('leftAt' in raw).toBe(false);
+  });
+  it('deleteMember throws when referenced, soft-deletes otherwise', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const c = await repo.addMember(g.id, { name: 'C' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, a.id, [a.id, b.id]));
+    await expect(repo.deleteMember(a.id)).rejects.toMatchObject({ code: 'MEMBER_HAS_RECORDS' });
+    await repo.deleteExpense(e.id);
+    await expect(repo.deleteMember(b.id)).rejects.toBeInstanceOf(RepoError);
+    await repo.deleteMember(c.id);
+    expect((await db.members.get(c.id))!.deleted).toBe(true);
+    expect((await listMembers(g.id)).map((m) => m.id)).not.toContain(c.id);
+    expect((await listMembers(g.id, { includeDeleted: true })).map((m) => m.id)).toContain(c.id);
+  });
+});
+
+describe('expenses', () => {
+  it('seq increments, edit keeps seq, delete/restore round trip', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const e0 = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    const e1 = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    expect([e0.seq, e1.seq]).toEqual([0, 1]);
+    await repo.deleteExpense(e1.id);
+    const e2 = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    expect(e2.seq).toBe(2);
+    const edited = await repo.saveExpense({ ...exp(g.id, a.id, [a.id]), id: e0.id, amountMinor: 500 });
+    expect(edited.seq).toBe(0);
+    expect(edited.rev).toBe(2);
+    expect(edited.amountMinor).toBe(500);
+    expect((await listExpenses(g.id)).map((x) => x.id)).not.toContain(e1.id);
+    await repo.restoreExpense(e1.id);
+    const back = (await listExpenses(g.id)).find((x) => x.id === e1.id)!;
+    expect(back.deleted).toBe(false);
+    expect(back.rev).toBe(3);
+  });
+  it('validates input', async () => {
+    const g = await repo.createGroup(G);
+    const g2 = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const o = await repo.addMember(g2.id, { name: 'O' }, 'now');
+    const bad = [
+      exp(g.id, a.id, [a.id], { amountMinor: 0 }),
+      exp(g.id, a.id, [a.id], { amountMinor: 1.5 }),
+      exp(g.id, a.id, []),
+      exp(g.id, o.id, [a.id]),
+      exp(g.id, a.id, [o.id]),
+    ];
+    for (const b of bad) await expect(repo.saveExpense(b)).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+  });
+});
+
+describe('settlements', () => {
+  it('adds and soft-deletes', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const s = await repo.addSettlement({ groupId: g.id, fromId: a.id, toId: b.id, amountMinor: 100, occurredAt: 1 });
+    expect(s.rev).toBe(1);
+    expect(await listSettlements(g.id)).toHaveLength(1);
+    await repo.deleteSettlement(s.id);
+    expect(await listSettlements(g.id)).toHaveLength(0);
+    expect(await listSettlements(g.id, { includeDeleted: true })).toHaveLength(1);
+  });
+});
+
+describe('snapshot', () => {
+  it('export then import into an empty db returns same data', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, a.id, [a.id, b.id]));
+    await repo.deleteExpense(e.id);
+    await repo.addSettlement({ groupId: g.id, fromId: a.id, toId: b.id, amountMinor: 5, occurredAt: 2 });
+    const snap = await repo.exportSnapshot();
+    expect(snap.schema).toBe(1);
+    expect(snap.expenses[0].deleted).toBe(true);
+    await db.delete();
+    await db.open();
+    await repo.importSnapshot(snap);
+    const again = await repo.exportSnapshot();
+    expect({ ...again, exportedAt: 0 }).toEqual({ ...snap, exportedAt: 0 });
+  });
+  it('import fires hesba:changed only if something changed', async () => {
+    const g = await repo.createGroup(G);
+    const snap = await repo.exportSnapshot();
+    let n = 0;
+    const h = () => n++;
+    changeBus.addEventListener('hesba:changed', h);
+    await repo.importSnapshot(snap);
+    expect(n).toBe(0);
+    await repo.importSnapshot({ ...snap, groups: [{ ...g, name: 'Newer', rev: 5, updatedAt: g.updatedAt + 10 }] });
+    expect(n).toBe(1);
+    changeBus.removeEventListener('hesba:changed', h);
+  });
+});
+
+describe('events and settings', () => {
+  it('writes emit hesba:changed; settings do not', async () => {
+    let n = 0;
+    const h = () => n++;
+    changeBus.addEventListener('hesba:changed', h);
+    await repo.createGroup(G);
+    expect(n).toBe(1);
+    await setSetting('theme', 'dark');
+    expect(await getSetting<string>('theme')).toBe('dark');
+    expect(n).toBe(1);
+    changeBus.removeEventListener('hesba:changed', h);
+  });
+  it('deviceId is stable', async () => {
+    const d = await getDeviceId();
+    expect(d).toMatch(/[0-9a-f-]{36}/);
+    expect(await getDeviceId()).toBe(d);
+  });
+});

@@ -1,0 +1,257 @@
+import type { Base, Expense, Group, Id, Member, Settlement } from '../core/types';
+import { canHardDelete, joinFromStartImpact } from '../core/membership';
+import { mergeSnapshots, type Snapshot } from '../core/merge';
+import { changeBus, db } from './db';
+
+export { changeBus };
+
+export type RepoErrorCode = 'CURRENCY_LOCKED' | 'MEMBER_HAS_RECORDS' | 'INVALID_EXPENSE' | 'NOT_FOUND';
+export class RepoError extends Error {
+  code: RepoErrorCode;
+  constructor(code: RepoErrorCode, message?: string) {
+    super(message ?? code);
+    this.code = code;
+    this.name = 'RepoError';
+  }
+}
+
+function emit(): void {
+  changeBus.dispatchEvent(new Event('hesba:changed'));
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('hesba:changed'));
+}
+
+function fresh<T extends object>(rest: T): T & Base {
+  return { ...rest, id: crypto.randomUUID(), updatedAt: Date.now(), rev: 1, deleted: false };
+}
+
+/** Bumps rev and sets updatedAt strictly greater than the record's previous updatedAt. */
+function touch<T extends Base>(prev: T, next: T): T {
+  return { ...next, rev: prev.rev + 1, updatedAt: Math.max(Date.now(), prev.updatedAt + 1) };
+}
+
+async function must<T>(p: Promise<T | undefined>, what: string): Promise<T> {
+  const v = await p;
+  if (v === undefined) throw new RepoError('NOT_FOUND', `${what} not found`);
+  return v;
+}
+
+const PROTECTED = new Set(['id', 'createdAt', 'rev', 'updatedAt', 'deleted']);
+
+// ---- settings (device-local; not part of Snapshot; no change event) ----
+export async function getSetting<T>(key: string): Promise<T | undefined> {
+  return (await db.settings.get(key))?.value as T | undefined;
+}
+export async function setSetting(key: string, value: unknown): Promise<void> {
+  await db.settings.put({ key, value });
+}
+export async function getDeviceId(): Promise<string> {
+  return db.transaction('rw', db.settings, async () => {
+    const cur = await getSetting<string>('deviceId');
+    if (cur) return cur;
+    const id = crypto.randomUUID();
+    await setSetting('deviceId', id);
+    return id;
+  });
+}
+
+// ---- phone ----
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const FA = '۰۱۲۳۴۵۶۷۸۹';
+export function normalizePhone(raw: string): string {
+  let s = raw.replace(/[٠-٩]/g, (c) => String(AR.indexOf(c))).replace(/[۰-۹]/g, (c) => String(FA.indexOf(c)));
+  s = s.replace(/[\s\-()]/g, '');
+  if (s.startsWith('00')) s = '+' + s.slice(2);
+  if (!s.startsWith('+')) s = '+965' + s;
+  return s;
+}
+
+// ---- reads ----
+interface ReadOpts { includeDeleted?: boolean }
+const live = <T extends Base>(rows: T[], o?: ReadOpts) => (o?.includeDeleted ? rows : rows.filter((r) => !r.deleted));
+
+export async function listGroups(o?: ReadOpts): Promise<Group[]> {
+  return live(await db.groups.toArray(), o);
+}
+export async function getGroup(id: Id): Promise<Group | undefined> {
+  return db.groups.get(id);
+}
+export async function listMembers(groupId: Id, o?: ReadOpts): Promise<Member[]> {
+  return live(await db.members.where('groupId').equals(groupId).toArray(), o).sort((a, b) => a.joinOrder - b.joinOrder);
+}
+export async function listExpenses(groupId: Id, o?: ReadOpts): Promise<Expense[]> {
+  return live(await db.expenses.where('groupId').equals(groupId).toArray(), o).sort((a, b) => a.seq - b.seq);
+}
+export async function listSettlements(groupId: Id, o?: ReadOpts): Promise<Settlement[]> {
+  return live(await db.settlements.where('groupId').equals(groupId).toArray(), o);
+}
+/** Number of expenses that joining 'fromStart' would modify (for UI confirmation). */
+export async function previewJoinFromStart(groupId: Id): Promise<number> {
+  return joinFromStartImpact(await listExpenses(groupId), '__preview__').affected.length;
+}
+
+// ---- writes ----
+async function setDeleted<T extends Base>(table: { get(id: string): Promise<T | undefined>; put(r: T): Promise<unknown> }, id: Id, deleted: boolean, what: string) {
+  await db.transaction('rw', db.groups, db.members, db.expenses, db.settlements, async () => {
+    const prev = await must(table.get(id), what);
+    await table.put(touch(prev, { ...prev, deleted }));
+  });
+  emit();
+}
+
+async function memberOf(id: Id): Promise<Member> {
+  return must(db.members.get(id), 'member');
+}
+
+export const repo = {
+  async createGroup(input: { name: string; icon: string; color: string; currency: string }): Promise<Group> {
+    const g: Group = { ...fresh(input), createdAt: Date.now() };
+    await db.groups.add(g);
+    emit();
+    return g;
+  },
+
+  async updateGroup(id: Id, patch: Partial<Group>): Promise<void> {
+    await db.transaction('rw', db.groups, db.expenses, async () => {
+      const prev = await must(db.groups.get(id), 'group');
+      const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => !PROTECTED.has(k))) as Partial<Group>;
+      if (clean.currency !== undefined && clean.currency !== prev.currency
+        && (await db.expenses.where('groupId').equals(id).count()) > 0) {
+        throw new RepoError('CURRENCY_LOCKED', 'Cannot change currency of a group with expenses');
+      }
+      await db.groups.put(touch(prev, { ...prev, ...clean }));
+    });
+    emit();
+  },
+
+  async addMember(groupId: Id, input: { name: string; phone?: string }, mode: 'now' | 'fromStart'): Promise<Member> {
+    const member = await db.transaction('rw', db.groups, db.members, db.expenses, async () => {
+      const group = await must(db.groups.get(groupId), 'group');
+      const existing = await db.members.where('groupId').equals(groupId).toArray();
+      const joinOrder = existing.reduce((m, x) => Math.max(m, x.joinOrder), -1) + 1;
+      const phone = input.phone !== undefined && input.phone.trim() !== '' ? normalizePhone(input.phone) : undefined;
+      const m: Member = {
+        ...fresh({ groupId, name: input.name, joinOrder, joinedAt: mode === 'now' ? Date.now() : group.createdAt }),
+        ...(phone !== undefined ? { phone } : {}),
+      };
+      await db.members.add(m);
+      if (mode === 'fromStart') {
+        const all = await db.expenses.where('groupId').equals(groupId).toArray();
+        const { affected, updated } = joinFromStartImpact(all, m.id);
+        const prevById = new Map(affected.map((e) => [e.id, e]));
+        await db.expenses.bulkPut(updated.map((u) => touch(prevById.get(u.id)!, u)));
+      }
+      return m;
+    });
+    emit();
+    return member;
+  },
+
+  async leaveMember(id: Id, at: number): Promise<void> {
+    const prev = await memberOf(id);
+    await db.members.put(touch(prev, { ...prev, leftAt: at }));
+    emit();
+  },
+
+  async rejoinMember(id: Id): Promise<void> {
+    const prev = await memberOf(id);
+    const next = { ...prev };
+    delete next.leftAt;
+    await db.members.put(touch(prev, next));
+    emit();
+  },
+
+  async deleteMember(id: Id): Promise<void> {
+    await db.transaction('rw', db.members, db.expenses, db.settlements, async () => {
+      const prev = await memberOf(id);
+      const [es, ss] = await Promise.all([
+        db.expenses.where('groupId').equals(prev.groupId).toArray(),
+        db.settlements.where('groupId').equals(prev.groupId).toArray(),
+      ]);
+      if (!canHardDelete(id, es, ss)) throw new RepoError('MEMBER_HAS_RECORDS', 'Member has expenses or settlements');
+      await db.members.put(touch(prev, { ...prev, deleted: true }));
+    });
+    emit();
+  },
+
+  async saveExpense(input: Omit<Expense, keyof Base | 'seq'> & { id?: Id }): Promise<Expense> {
+    const saved = await db.transaction('rw', db.members, db.expenses, async () => {
+      if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) {
+        throw new RepoError('INVALID_EXPENSE', 'amountMinor must be a positive safe integer');
+      }
+      if (input.participantIds.length === 0) throw new RepoError('INVALID_EXPENSE', 'participants required');
+      const members = (await db.members.where('groupId').equals(input.groupId).toArray()).filter((m) => !m.deleted);
+      const ids = new Set(members.map((m) => m.id));
+      if (!ids.has(input.payerId) || !input.participantIds.every((p) => ids.has(p))) {
+        throw new RepoError('INVALID_EXPENSE', 'payer/participants must be members of the group');
+      }
+      const { id, ...rest } = input;
+      const prev = id !== undefined ? await db.expenses.get(id) : undefined;
+      if (prev) {
+        const next = touch(prev, { ...prev, ...rest, seq: prev.seq });
+        await db.expenses.put(next);
+        return next;
+      }
+      const all = await db.expenses.where('groupId').equals(input.groupId).toArray();
+      const seq = all.reduce((m, x) => Math.max(m, x.seq), -1) + 1;
+      const e: Expense = { ...fresh({ ...rest, seq }), ...(id !== undefined ? { id } : {}) };
+      await db.expenses.add(e);
+      return e;
+    });
+    emit();
+    return saved;
+  },
+
+  deleteExpense: (id: Id) => setDeleted(db.expenses, id, true, 'expense'),
+  restoreExpense: (id: Id) => setDeleted(db.expenses, id, false, 'expense'),
+
+  async addSettlement(input: Omit<Settlement, keyof Base>): Promise<Settlement> {
+    const s: Settlement = fresh(input);
+    await db.settlements.add(s);
+    emit();
+    return s;
+  },
+  deleteSettlement: (id: Id) => setDeleted(db.settlements, id, true, 'settlement'),
+
+  /** Includes soft-deleted records (tombstones are needed for sync). */
+  async exportSnapshot(): Promise<Snapshot> {
+    return db.transaction('r', db.groups, db.members, db.expenses, db.settlements, async () => ({
+      schema: 1 as const,
+      groups: await db.groups.toArray(),
+      members: await db.members.toArray(),
+      expenses: await db.expenses.toArray(),
+      settlements: await db.settlements.toArray(),
+      exportedAt: Date.now(),
+    }));
+  },
+
+  /**
+   * Merge-then-write in one transaction. Only records that differ from local are written, and
+   * hesba:changed is emitted only if something actually changed, so a sync that pulls
+   * identical data does not trigger another upload (no sync loop).
+   */
+  async importSnapshot(s: Snapshot): Promise<void> {
+    const changed = await db.transaction('rw', db.groups, db.members, db.expenses, db.settlements, async () => {
+      const local = await repo.exportSnapshot();
+      const merged = mergeSnapshots(local, s);
+      let any = false;
+      for (const k of ['groups', 'members', 'expenses', 'settlements'] as const) {
+        const before = new Map((local[k] as Base[]).map((r) => [r.id, stable(r)]));
+        const diff = (merged[k] as Base[]).filter((r) => before.get(r.id) !== stable(r));
+        if (diff.length === 0) continue;
+        any = true;
+        await (db[k] as unknown as { bulkPut(r: Base[]): Promise<unknown> }).bulkPut(diff);
+      }
+      return any;
+    });
+    if (changed) emit();
+  },
+};
+
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v !== null && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return '{' + Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stable(o[k])).join(',') + '}';
+  }
+  return JSON.stringify(v) ?? 'null';
+}
