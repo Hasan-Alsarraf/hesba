@@ -147,16 +147,20 @@ export const repo = {
   },
 
   async leaveMember(id: Id, at: number): Promise<void> {
-    const prev = await memberOf(id);
-    await db.members.put(touch(prev, { ...prev, leftAt: at }));
+    await db.transaction('rw', db.members, async () => {
+      const prev = await memberOf(id);
+      await db.members.put(touch(prev, { ...prev, leftAt: at }));
+    });
     emit();
   },
 
   async rejoinMember(id: Id): Promise<void> {
-    const prev = await memberOf(id);
-    const next = { ...prev };
-    delete next.leftAt;
-    await db.members.put(touch(prev, next));
+    await db.transaction('rw', db.members, async () => {
+      const prev = await memberOf(id);
+      const next = { ...prev };
+      delete next.leftAt;
+      await db.members.put(touch(prev, next));
+    });
     emit();
   },
 

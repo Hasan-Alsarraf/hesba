@@ -92,6 +92,8 @@ describe('members', () => {
     await repo.rejoinMember(a.id);
     const raw = (await db.members.get(a.id))!;
     expect('leftAt' in raw).toBe(false);
+    expect(raw.rev).toBe(3);
+    expect(raw.updatedAt).toBeGreaterThan(a.updatedAt);
   });
   it('deleteMember throws when referenced, soft-deletes otherwise', async () => {
     const g = await repo.createGroup(G);
