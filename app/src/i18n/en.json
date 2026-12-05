@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "Hesba",
+    "tagline": "Split trip expenses fairly, without the awkwardness"
+  },
+  "nav": {
+    "back": "Back",
+    "settings": "Settings",
+    "guide": "User guide",
+    "home": "Home"
+  },
+  "common": {
+    "close": "Close",
+    "undo": "Undo",
+    "comingSoon": "Coming soon"
+  },
+  "home": {
+    "title": "My groups",
+    "emptyTitle": "Start your first trip",
+    "emptyBody": "Create a group, add your friends and log every expense. Hesba works out each share and who pays whom.",
+    "newGroup": "New group",
+    "newGroupSoon": "The create-group form arrives in the next step.",
+    "archived": "Archived"
+  },
+  "group": {
+    "total": "Total spent",
+    "perPerson": "Approx. per person",
+    "notFound": "Group not found",
+    "tabs": {
+      "expenses": "Expenses",
+      "balances": "Balances",
+      "settle": "Settle up"
+    },
+    "addExpense": "Add expense",
+    "members": "Members",
+    "report": "Report",
+    "placeholder": "Content will appear here soon."
+  },
+  "members": {
+    "title": "Members"
+  },
+  "report": {
+    "title": "Report"
+  },
+  "guide": {
+    "title": "User guide",
+    "intro": "A short guide to using Hesba will appear here."
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Appearance",
+    "themes": {
+      "dark": "Dark",
+      "light": "Light",
+      "auto": "Auto"
+    },
+    "themeAutoHint": "Auto follows your device setting.",
+    "languages": {
+      "ar": "عربي",
+      "en": "English"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "goHome": "Back to home"
+  }
+}

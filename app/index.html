@@ -1,10 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>app</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ff5e7a" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="حسبة: تقسيم مصاريف الرحلات المشتركة بالتساوي" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="حسبة" />
+    <link rel="icon" href="%BASE_URL%favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="%BASE_URL%icons/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon-180.png" />
+    <title>Hesba</title>
+    <script>
+      // Apply the last known language/theme before first paint (mirror of the IndexedDB settings).
+      (function () {
+        var h = document.documentElement, s = {};
+        try { s = JSON.parse(localStorage.getItem('hesba.boot') || '{}') || {}; } catch (e) {}
+        var lang = s.language === 'en' ? 'en' : 'ar';
+        h.lang = lang;
+        h.dir = lang === 'ar' ? 'rtl' : 'ltr';
+        var t = s.theme === 'dark' || s.theme === 'light' ? s.theme
+          : (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        h.setAttribute('data-theme', t);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
