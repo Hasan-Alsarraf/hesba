@@ -12,14 +12,14 @@
   "common": {
     "close": "Close",
     "undo": "Undo",
-    "comingSoon": "Coming soon"
+    "comingSoon": "Coming soon",
+    "cancel": "Cancel"
   },
   "home": {
     "title": "My groups",
     "emptyTitle": "Start your first trip",
     "emptyBody": "Create a group, add your friends and log every expense. Hesba works out each share and who pays whom.",
     "newGroup": "New group",
-    "newGroupSoon": "The create-group form arrives in the next step.",
     "archived": "Archived"
   },
   "group": {
@@ -34,10 +34,38 @@
     "addExpense": "Add expense",
     "members": "Members",
     "report": "Report",
-    "placeholder": "Content will appear here soon."
+    "placeholder": "Content will appear here soon.",
+    "edit": "Edit group"
   },
   "members": {
-    "title": "Members"
+    "title": "Members",
+    "add": "Add member",
+    "editTitle": "Edit member",
+    "name": "Name",
+    "phone": "Phone (optional)",
+    "phoneHint": "Without a country code, +965 is added automatically.",
+    "nameRequired": "Enter the member name",
+    "submitAdd": "Add",
+    "submitSave": "Save",
+    "edit": "Edit",
+    "leave": "Leave",
+    "rejoin": "Rejoin",
+    "delete": "Delete",
+    "left": "Left",
+    "empty": "No members yet. Add your friends to begin.",
+    "cancel": "Cancel",
+    "joinTitle": "When does {{name}} start?",
+    "joinBody": "This group already has expenses. Does {{name}} share from now on, or from the start of the trip?",
+    "affected": "Expenses affected: {{n}}",
+    "joinNow": "From now",
+    "joinNowHint": "Joins new expenses only; nothing earlier changes.",
+    "joinFromStart": "From the start",
+    "joinFromStartHint": "Added to earlier expenses recorded for everyone, and their shares are recalculated.",
+    "deleteTitle": "Delete {{name}} permanently?",
+    "deleteBody": "Permanent deletion is only allowed for a member with no expenses or transfers.",
+    "deleteConfirm": "Delete permanently",
+    "hasRecords": "{{name}} cannot be deleted because they have expenses or transfers. Better to let them leave: they keep all their balances and are left out of new expenses.",
+    "leaveInstead": "Leave instead of deleting"
   },
   "report": {
     "title": "Report"
@@ -64,5 +92,25 @@
   "notFound": {
     "title": "Page not found",
     "goHome": "Back to home"
+  },
+  "groupForm": {
+    "titleNew": "New group",
+    "titleEdit": "Edit group",
+    "name": "Group name",
+    "namePlaceholder": "e.g. Chalet trip",
+    "nameRequired": "Enter a group name",
+    "icon": "Icon",
+    "color": "Color",
+    "currency": "Currency",
+    "currencyHint": "Chosen once; it cannot change after the first expense.",
+    "currencyLocked": "The currency is locked because this group has expenses.",
+    "create": "Create",
+    "save": "Save",
+    "archive": "Archive group",
+    "unarchive": "Unarchive",
+    "archiveHint": "The group stays saved and moves to the Archived section."
+  },
+  "groups": {
+    "memberCount": "{{n}} members"
   }
 }

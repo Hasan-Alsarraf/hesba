@@ -1,10 +1,10 @@
 import { MotionConfig } from 'motion/react';
 import { createHashRouter, Navigate, RouterProvider } from 'react-router';
 import { ToastProvider } from './components/Toast';
+import { GroupsPage } from './groups/GroupsPage';
+import { MembersPage } from './members/MembersPage';
 import { GroupPage } from './pages/GroupPage';
 import { GuidePage } from './pages/GuidePage';
-import { HomePage } from './pages/HomePage';
-import { MembersPage } from './pages/MembersPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ReportPage } from './pages/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
@@ -15,7 +15,7 @@ const router = createHashRouter([
     path: '/',
     element: <Shell />,
     children: [
-      { index: true, element: <HomePage /> },
+      { index: true, element: <GroupsPage /> },
       { path: 'g/:id', element: <Navigate to="expenses" replace /> },
       { path: 'g/:id/expenses', element: <GroupPage tab="expenses" /> },
       { path: 'g/:id/balances', element: <GroupPage tab="balances" /> },

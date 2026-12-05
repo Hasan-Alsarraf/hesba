@@ -1,18 +1,26 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
-import { listGroups } from '../../data/repo';
+import { Link, useNavigate } from 'react-router';
+import { listGroups, listMembers } from '../../data/repo';
+import type { Group } from '../../core/types';
 import { Card } from '../components/Card';
 import { Fab } from '../components/Fab';
 import { ChevronIcon, LogoMark, PlusIcon } from '../components/icons';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
-import { Sheet } from '../components/Sheet';
+import { PageHeader } from '../pages/PageHeader';
 import { useLive } from '../useLive';
-import { PageHeader, Placeholder } from './PageHeader';
+import { GroupForm } from './GroupForm';
+import { groupGradient } from './groupOptions';
 
-export function HomePage() {
+export function GroupsPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const groups = useLive(() => listGroups(), []);
+  const counts = useLive(async () => {
+    const all = await listGroups();
+    const entries = await Promise.all(all.map(async (g) => [g.id, (await listMembers(g.id)).length] as const));
+    return new Map(entries);
+  }, []);
   const [creating, setCreating] = useState(false);
   const active = groups?.filter((g) => !g.archivedAt) ?? [];
   const archived = groups?.filter((g) => g.archivedAt) ?? [];
@@ -38,35 +46,38 @@ export function HomePage() {
         </Card>
       )}
 
-      {active.length > 0 && <GroupList groups={active} />}
+      {active.length > 0 && <GroupList groups={active} counts={counts} />}
       {archived.length > 0 && (
-        <section className="mt-8">
+        <section className="mt-8" aria-label={t('home.archived')}>
           <h2 className="mb-3 text-sm font-semibold text-muted">{t('home.archived')}</h2>
-          <GroupList groups={archived} />
+          <GroupList groups={archived} counts={counts} dimmed />
         </section>
       )}
 
       <Fab label={t('home.newGroup')} onClick={() => setCreating(true)} />
-      <Sheet open={creating} onClose={() => setCreating(false)} title={t('home.newGroup')}>
-        <Placeholder text={t('home.newGroupSoon')} />
-      </Sheet>
+      <GroupForm open={creating} onClose={() => setCreating(false)}
+        onCreated={(g) => void navigate(`/g/${g.id}/expenses`)} />
     </>
   );
 }
 
-function GroupList({ groups }: { groups: { id: string; name: string; icon: string; color: string }[] }) {
+function GroupList({ groups, counts, dimmed = false }: { groups: Group[]; counts: Map<string, number> | undefined; dimmed?: boolean }) {
+  const { t } = useTranslation();
   return (
-    <StaggerList className="grid gap-3">
+    <StaggerList className={`grid gap-3 ${dimmed ? 'opacity-60' : ''}`}>
       {groups.map((g) => (
         <StaggerItem key={g.id}>
           <Link to={`/g/${g.id}/expenses`} className="block rounded-3xl">
-            <Card interactive className="flex items-center gap-4">
-              <span className="grid size-12 shrink-0 place-items-center rounded-2xl text-2xl"
-                style={{ background: `color-mix(in oklab, ${g.color} 22%, transparent)` }} aria-hidden="true">
-                {g.icon}
+            <Card interactive tone="sunset" className="flex items-center gap-4"
+              style={{ background: groupGradient(g.color) }}>
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/30 text-2xl" aria-hidden="true">{g.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-lg font-bold">{g.name}</span>
+                <span className="block text-sm opacity-80">
+                  {g.currency}{counts?.has(g.id) ? ` · ${t('groups.memberCount', { n: counts.get(g.id) })}` : ''}
+                </span>
               </span>
-              <span className="flex-1 truncate text-lg font-semibold">{g.name}</span>
-              <ChevronIcon size={18} className="text-muted" />
+              <ChevronIcon size={18} />
             </Card>
           </Link>
         </StaggerItem>

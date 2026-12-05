@@ -84,6 +84,17 @@ describe('members', () => {
     expect(r1.rev).toBe(2);
     expect(r2.participantIds).not.toContain(b.id);
   });
+  it('updateMember renames, normalizes phone and clears it when blank', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    await repo.updateMember(a.id, { name: 'AA', phone: '٥٥٥٥ ١٢٣٤' });
+    let m = (await listMembers(g.id))[0];
+    expect([m.name, m.phone, m.rev]).toEqual(['AA', '+96555551234', 2]);
+    await repo.updateMember(a.id, { name: 'AA', phone: ' ' });
+    m = (await db.members.get(a.id))!;
+    expect('phone' in m).toBe(false);
+    expect(m.rev).toBe(3);
+  });
   it('leave and rejoin removes leftAt', async () => {
     const g = await repo.createGroup(G);
     const a = await repo.addMember(g.id, { name: 'A' }, 'now');

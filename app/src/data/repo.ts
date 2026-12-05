@@ -146,6 +146,17 @@ export const repo = {
     return member;
   },
 
+  async updateMember(id: Id, input: { name: string; phone?: string }): Promise<void> {
+    await db.transaction('rw', db.members, async () => {
+      const prev = await memberOf(id);
+      const next: Member = { ...prev, name: input.name };
+      delete next.phone;
+      if (input.phone !== undefined && input.phone.trim() !== '') next.phone = normalizePhone(input.phone);
+      await db.members.put(touch(prev, next));
+    });
+    emit();
+  },
+
   async leaveMember(id: Id, at: number): Promise<void> {
     await db.transaction('rw', db.members, async () => {
       const prev = await memberOf(id);

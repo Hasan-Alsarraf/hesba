@@ -2,13 +2,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { getGroup } from '../../data/repo';
+import { getGroup, listExpenses } from '../../data/repo';
 import { Card } from '../components/Card';
 import { Fab } from '../components/Fab';
 import { ReportIcon, UsersIcon } from '../components/icons';
 import { EASE_OUT } from '../components/motion';
 import { Sheet } from '../components/Sheet';
 import { Tabs } from '../components/Tabs';
+import { GroupForm } from '../groups/GroupForm';
 import { useLive } from '../useLive';
 import { Placeholder } from './PageHeader';
 
@@ -23,7 +24,9 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
     const g = await getGroup(id);
     return g && !g.deleted ? g : null;
   }, [id]);
+  const hasExpenses = useLive(async () => (await listExpenses(id)).length > 0, [id]) ?? false;
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   if (group === null) return <Placeholder text={t('group.notFound')} />;
 
@@ -34,6 +37,12 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
         <div className="relative flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-white/30 text-2xl" aria-hidden="true">{group?.icon}</span>
           <h1 className="flex-1 truncate text-xl font-bold">{group?.name ?? ' '}</h1>
+          {group && (
+            <button type="button" onClick={() => setEditing(true)}
+              className="rounded-xl bg-white/25 px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-white/35">
+              {t('group.edit')}
+            </button>
+          )}
         </div>
         <dl className="relative mt-5 grid grid-cols-2 gap-4">
           <div>
@@ -68,6 +77,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
         </motion.section>
       </AnimatePresence>
 
+      {group && <GroupForm open={editing} onClose={() => setEditing(false)} group={group} hasExpenses={hasExpenses} />}
       <Fab label={t('group.addExpense')} onClick={() => setAdding(true)} />
       <Sheet open={adding} onClose={() => setAdding(false)} title={t('group.addExpense')}>
         <Placeholder text={t('common.comingSoon')} />
