@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { getGroup, listExpenses } from '../../data/repo';
+import { getGroup, isCurrencyLocked } from '../../data/repo';
 import { Card } from '../components/Card';
 import { Fab } from '../components/Fab';
 import { ReportIcon, UsersIcon } from '../components/icons';
@@ -24,7 +24,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
     const g = await getGroup(id);
     return g && !g.deleted ? g : null;
   }, [id]);
-  const hasExpenses = useLive(async () => (await listExpenses(id)).length > 0, [id]) ?? false;
+  const hasExpenses = useLive(async () => await isCurrencyLocked(id), [id]) ?? false;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
 

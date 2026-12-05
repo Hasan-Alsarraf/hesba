@@ -102,6 +102,12 @@ async function memberOf(id: Id): Promise<Member> {
   return must(db.members.get(id), 'member');
 }
 
+/** Single source of truth for the currency lock: any expense row counts, soft-deleted included (they can be restored). */
+async function isCurrencyLockedTx(groupId: Id): Promise<boolean> {
+  return (await db.expenses.where('groupId').equals(groupId).count()) > 0;
+}
+export const isCurrencyLocked = isCurrencyLockedTx;
+
 export const repo = {
   async createGroup(input: { name: string; icon: string; color: string; currency: string }): Promise<Group> {
     const g: Group = { ...fresh(input), createdAt: Date.now() };
@@ -115,7 +121,7 @@ export const repo = {
       const prev = await must(db.groups.get(id), 'group');
       const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => !PROTECTED.has(k))) as Partial<Group>;
       if (clean.currency !== undefined && clean.currency !== prev.currency
-        && (await db.expenses.where('groupId').equals(id).count()) > 0) {
+        && await isCurrencyLockedTx(id)) {
         throw new RepoError('CURRENCY_LOCKED', 'Cannot change currency of a group with expenses');
       }
       await db.groups.put(touch(prev, { ...prev, ...clean }));

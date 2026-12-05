@@ -65,7 +65,8 @@
     "deleteBody": "Permanent deletion is only allowed for a member with no expenses or transfers.",
     "deleteConfirm": "Delete permanently",
     "hasRecords": "{{name}} cannot be deleted because they have expenses or transfers. Better to let them leave: they keep all their balances and are left out of new expenses.",
-    "leaveInstead": "Leave instead of deleting"
+    "leaveInstead": "Leave instead of deleting",
+    "actionFailed": "Could not complete that. Please try again."
   },
   "report": {
     "title": "Report"
@@ -111,6 +112,7 @@
     "archiveHint": "The group stays saved and moves to the Archived section."
   },
   "groups": {
-    "memberCount": "{{n}} members"
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members"
   }
 }

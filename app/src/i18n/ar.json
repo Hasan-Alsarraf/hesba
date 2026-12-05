@@ -65,7 +65,8 @@
     "deleteBody": "الحذف النهائي مسموح فقط لفرد ليس له أي مصروف أو تحويل.",
     "deleteConfirm": "حذف نهائي",
     "hasRecords": "لا يمكن حذف {{name}} لأن له مصاريف أو تحويلات. الأفضل أن يغادر: يبقى بكل أرصدته ويُستبعد من المصاريف الجديدة.",
-    "leaveInstead": "مغادرة بدلاً من الحذف"
+    "leaveInstead": "مغادرة بدلاً من الحذف",
+    "actionFailed": "تعذّر تنفيذ العملية. حاول مرة أخرى."
   },
   "report": {
     "title": "التقرير"
@@ -111,6 +112,11 @@
     "archiveHint": "تبقى المجموعة محفوظة وتظهر في قسم المؤرشفة."
   },
   "groups": {
-    "memberCount": "{{n}} أفراد"
+    "memberCount_zero": "لا أفراد",
+    "memberCount_one": "فرد واحد",
+    "memberCount_two": "فردان",
+    "memberCount_few": "{{count}} أفراد",
+    "memberCount_many": "{{count}} فرداً",
+    "memberCount_other": "{{count}} فرد"
   }
 }

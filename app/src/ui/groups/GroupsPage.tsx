@@ -74,7 +74,7 @@ function GroupList({ groups, counts, dimmed = false }: { groups: Group[]; counts
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-lg font-bold">{g.name}</span>
                 <span className="block text-sm opacity-80">
-                  {g.currency}{counts?.has(g.id) ? ` · ${t('groups.memberCount', { n: counts.get(g.id) })}` : ''}
+                  {g.currency}{counts?.has(g.id) ? ` · ${t('groups.memberCount', { count: counts.get(g.id) })}` : ''}
                 </span>
               </span>
               <ChevronIcon size={18} />

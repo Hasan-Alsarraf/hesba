@@ -12,6 +12,7 @@ import { Fab } from '../components/Fab';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
 import { Sheet } from '../components/Sheet';
 import { PageHeader, Placeholder } from '../pages/PageHeader';
+import { useToast } from '../components/toastContext';
 import { useLive } from '../useLive';
 import { JoinModeDialog } from './JoinModeDialog';
 import { MemberForm, type MemberValues } from './MemberForm';
@@ -19,6 +20,8 @@ import { MemberForm, type MemberValues } from './MemberForm';
 export function MembersPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
+  const toast = useToast();
+  const guard = (p: Promise<unknown>) => { p.catch(() => toast.show({ message: t('members.actionFailed') })); };
   const data = useLive(async () => {
     const group = await getGroup(id);
     if (!group || group.deleted) return null;
@@ -92,8 +95,8 @@ export function MembersPage() {
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={ghostButtonClass} onClick={() => openEdit(m)}>{t('members.edit')}</button>
                     {left
-                      ? <button type="button" className={ghostButtonClass} onClick={() => void repo.rejoinMember(m.id)}>{t('members.rejoin')}</button>
-                      : <button type="button" className={ghostButtonClass} onClick={() => void repo.leaveMember(m.id, Date.now())}>{t('members.leave')}</button>}
+                      ? <button type="button" className={ghostButtonClass} onClick={() => guard(repo.rejoinMember(m.id))}>{t('members.rejoin')}</button>
+                      : <button type="button" className={ghostButtonClass} onClick={() => guard(repo.leaveMember(m.id, Date.now()))}>{t('members.leave')}</button>}
                     <button type="button" className={`${ghostButtonClass} text-neg`}
                       onClick={() => setDeleting({ open: true, member: m, blocked: false })}>{t('members.delete')}</button>
                   </div>
@@ -105,15 +108,15 @@ export function MembersPage() {
       )}
 
       <Fab label={t('members.add')} onClick={openAdd} />
-      <MemberForm open={formOpen} onClose={() => setFormOpen(false)} member={editing} onSubmit={submitForm} />
+      <MemberForm open={formOpen} onClose={() => setFormOpen(false)} member={editing} onSubmit={(v) => guard(submitForm(v))} />
       <JoinModeDialog open={join.open} name={join.values.name} affected={join.affected}
-        onChoose={(mode) => void chooseJoin(mode)} onClose={() => setJoin((j) => ({ ...j, open: false }))} />
+        onChoose={(mode) => guard(chooseJoin(mode))} onClose={() => setJoin((j) => ({ ...j, open: false }))} />
       <Sheet open={deleting.open} onClose={() => setDeleting((d) => ({ ...d, open: false }))}
         title={t('members.deleteTitle', { name: deleting.member?.name ?? '' })}>
         {deleting.blocked ? (
           <>
             <p role="alert" className="leading-relaxed text-neg">{t('members.hasRecords', { name: deleting.member?.name ?? '' })}</p>
-            <button type="button" onClick={() => void leaveInstead()}
+            <button type="button" onClick={() => guard(leaveInstead())}
               className="mt-5 w-full rounded-2xl bg-sunset px-5 py-3 font-semibold text-on-accent shadow-glow">{t('members.leaveInstead')}</button>
           </>
         ) : (
@@ -122,7 +125,7 @@ export function MembersPage() {
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" className={`${ghostButtonClass} py-3`}
                 onClick={() => setDeleting((d) => ({ ...d, open: false }))}>{t('members.cancel')}</button>
-              <button type="button" onClick={() => void confirmDelete()}
+              <button type="button" onClick={() => guard(confirmDelete())}
                 className="rounded-xl bg-neg px-3 py-3 font-semibold text-on-accent">{t('members.deleteConfirm')}</button>
             </div>
           </>

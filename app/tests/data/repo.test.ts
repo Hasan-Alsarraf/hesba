@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../src/data/db';
 import {
   repo, normalizePhone, RepoError, changeBus, getDeviceId, getSetting, setSetting,
-  listGroups, listMembers, listExpenses, listSettlements, previewJoinFromStart, getGroup,
+  isCurrencyLocked, listGroups, listMembers, listExpenses, listSettlements, previewJoinFromStart, getGroup,
 } from '../../src/data/repo';
 
 beforeEach(async () => {
@@ -119,6 +119,18 @@ describe('members', () => {
     expect((await db.members.get(c.id))!.deleted).toBe(true);
     expect((await listMembers(g.id)).map((m) => m.id)).not.toContain(c.id);
     expect((await listMembers(g.id, { includeDeleted: true })).map((m) => m.id)).toContain(c.id);
+  });
+});
+
+describe('currency lock', () => {
+  it('is locked by a soft-deleted expense, matching updateGroup', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    expect(await isCurrencyLocked(g.id)).toBe(false);
+    const e = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    await repo.deleteExpense(e.id);
+    expect(await isCurrencyLocked(g.id)).toBe(true);
+    await expect(repo.updateGroup(g.id, { currency: 'USD' })).rejects.toMatchObject({ code: 'CURRENCY_LOCKED' });
   });
 });
 
