@@ -72,3 +72,21 @@ describe('settings store', () => {
     expect(getSnapshot()).toMatchObject({ language: 'ar', theme: 'auto' });
   });
 });
+
+describe('boot mirror', () => {
+  it('seeds the initial state and i18n language from localStorage before IndexedDB loads', async () => {
+    localStorage.setItem('hesba.boot', JSON.stringify({ language: 'en', theme: 'light' }));
+    vi.resetModules();
+    const store = await import('../../src/ui/settings/settingsStore');
+    const freshI18n = (await import('../../src/i18n')).default;
+    expect(store.getSnapshot()).toEqual({ language: 'en', theme: 'light' });
+    expect(freshI18n.language).toBe('en');
+  });
+
+  it('ignores a corrupt mirror', async () => {
+    localStorage.setItem('hesba.boot', '{not json');
+    vi.resetModules();
+    const store = await import('../../src/ui/settings/settingsStore');
+    expect(store.getSnapshot()).toEqual({ language: 'ar', theme: 'auto' });
+  });
+});

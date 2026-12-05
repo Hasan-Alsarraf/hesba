@@ -14,11 +14,28 @@ export interface SettingsState {
 export const BOOT_KEY = 'hesba.boot';
 
 const DEFAULTS: SettingsState = { language: 'ar', theme: 'auto' };
-let state: SettingsState = DEFAULTS;
 const listeners = new Set<() => void>();
 
 const isLanguage = (v: unknown): v is Language => (LANGUAGES as readonly unknown[]).includes(v);
 const isTheme = (v: unknown): v is ThemePref => (THEMES as readonly unknown[]).includes(v);
+
+/** Last applied settings from the localStorage mirror, so the first render already uses the right language. */
+function readBoot(): SettingsState {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(BOOT_KEY) ?? 'null');
+    const b = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof SettingsState, unknown>>;
+    return {
+      language: isLanguage(b.language) ? b.language : DEFAULTS.language,
+      theme: isTheme(b.theme) ? b.theme : DEFAULTS.theme,
+    };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+let state: SettingsState = readBoot();
+// Same values the inline boot script in index.html put on <html>; align i18n before the first render.
+if (i18n.language !== state.language) void i18n.changeLanguage(state.language);
 
 const LIGHT_QUERY = '(prefers-color-scheme: light)';
 

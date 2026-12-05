@@ -5,7 +5,10 @@ import './ui/theme.css'
 import App from './ui/App'
 import { loadSettings } from './ui/settings/settingsStore'
 
-void loadSettings()
+loadSettings().catch((err: unknown) => {
+  // IndexedDB unavailable: keep the boot/default settings (already applied) and carry on.
+  console.error('Failed to load settings', err)
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
