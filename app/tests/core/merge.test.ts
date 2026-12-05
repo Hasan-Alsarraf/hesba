@@ -24,8 +24,8 @@ describe('mergeSnapshots rules', () => {
   });
   it('equal updatedAt/rev: tie-break independent of key order', () => {
     const x = exp('e', { amountMinor: 1 });
-    const y = { amountMinor: 2, ...exp('e') } as Expense; // different key order
-    y.amountMinor = 2;
+    // same fields, reversed key insertion order
+    const y = Object.fromEntries(Object.entries({ ...x, amountMinor: 2 }).reverse()) as unknown as Expense;
     const r1 = mergeSnapshots(snap({ expenses: [x] }), snap({ expenses: [y] }));
     const r2 = mergeSnapshots(snap({ expenses: [y] }), snap({ expenses: [x] }));
     expect(r1).toEqual(r2);
