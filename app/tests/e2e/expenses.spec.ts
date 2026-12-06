@@ -81,6 +81,24 @@ test('add a 120.000 expense for all, preview follows the participants, and it ca
   expect(forAll).toBe(false);
 });
 
+test('a back-dated expense (yesterday) defaults to everyone and is saved "for all"', async ({ page }) => {
+  const groupId = await seedGroup(page);
+  const sheet = await openAdd(page);
+  await sheet.getByLabel('المبلغ').fill('40');
+  const d = new Date(Date.now() - 86_400_000);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  await sheet.getByLabel(/التاريخ/).fill(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`);
+  for (const name of ['حسن', 'محمد', 'سارة', 'خالد']) await expect(sheet.getByRole('checkbox', { name })).toBeChecked();
+  await expect(sheet.getByTestId('share-row')).toHaveCount(4);
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  const saved = await page.evaluate(async (gid) => {
+    const [e] = await window.__hesba.listExpenses(gid);
+    return { forAll: e.forAll, n: e.participantIds.length, past: e.occurredAt < Date.now() - 3_600_000 };
+  }, groupId);
+  expect(saved).toEqual({ forAll: true, n: 4, past: true });
+});
+
 test('zero amount and no participants block saving', async ({ page }) => {
   await seedGroup(page);
   const sheet = await openAdd(page);

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { defaultParticipants } from '../../src/core/membership';
 import { db } from '../../src/data/db';
 import {
   repo, normalizePhone, RepoError, changeBus, getDeviceId, getSetting, setSetting,
@@ -69,20 +70,37 @@ describe('members', () => {
     expect(a.phone).toBe('+96555551234');
     expect(b.phone).toBeUndefined();
   });
-  it("'fromStart' joins forAll expenses and uses group.createdAt", async () => {
+  it("'fromStart' joins forAll expenses and is present from the start (joinedAt 0)", async () => {
     const g = await repo.createGroup(G);
     const a = await repo.addMember(g.id, { name: 'A' }, 'now');
     const e1 = await repo.saveExpense(exp(g.id, a.id, [a.id]));
     const e2 = await repo.saveExpense(exp(g.id, a.id, [a.id], { forAll: false }));
     expect(await previewJoinFromStart(g.id)).toBe(1);
     const b = await repo.addMember(g.id, { name: 'B' }, 'fromStart');
-    expect(b.joinedAt).toBe(g.createdAt);
+    expect(b.joinedAt).toBe(0);
     const es = await listExpenses(g.id);
     const r1 = es.find((x) => x.id === e1.id)!;
     const r2 = es.find((x) => x.id === e2.id)!;
     expect(r1.participantIds).toContain(b.id);
     expect(r1.rev).toBe(2);
     expect(r2.participantIds).not.toContain(b.id);
+  });
+  it('a member added before any expense exists is present from the start (back-dated expenses include them)', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    expect([a.joinedAt, b.joinedAt]).toEqual([0, 0]);
+    const yesterday = Date.now() - 86_400_000;
+    expect(defaultParticipants(await listMembers(g.id), yesterday)).toEqual([a.id, b.id]);
+  });
+  it("'now' after an expense exists (even a deleted one) keeps the current time", async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    await repo.deleteExpense(e.id);
+    const before = Date.now();
+    const c = await repo.addMember(g.id, { name: 'C' }, 'now');
+    expect(c.joinedAt).toBeGreaterThanOrEqual(before);
   });
   it('updateMember renames, normalizes phone and clears it when blank', async () => {
     const g = await repo.createGroup(G);

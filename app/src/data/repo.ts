@@ -134,12 +134,16 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
 
     async addMember(groupId: Id, input: { name: string; phone?: string }, mode: 'now' | 'fromStart'): Promise<Member> {
       const member = await db.transaction('rw', db.groups, db.members, db.expenses, async () => {
-        const group = await must(db.groups.get(groupId), 'group');
+        await must(db.groups.get(groupId), 'group');
         const existing = await db.members.where('groupId').equals(groupId).toArray();
         const joinOrder = existing.reduce((m, x) => Math.max(m, x.joinOrder), -1) + 1;
         const phone = input.phone !== undefined && input.phone.trim() !== '' ? normalizePhone(input.phone) : undefined;
+        // Present "from the start" (joinedAt 0) when joining 'fromStart' or while the group has no
+        // expenses at all (soft-deleted included): back-dated expenses then default to everyone.
+        const noExpenses = (await db.expenses.where('groupId').equals(groupId).count()) === 0;
+        const joinedAt = mode === 'fromStart' || noExpenses ? 0 : Date.now();
         const m: Member = {
-          ...fresh({ groupId, name: input.name, joinOrder, joinedAt: mode === 'now' ? Date.now() : group.createdAt }),
+          ...fresh({ groupId, name: input.name, joinOrder, joinedAt }),
           ...(phone !== undefined ? { phone } : {}),
         };
         await db.members.add(m);
