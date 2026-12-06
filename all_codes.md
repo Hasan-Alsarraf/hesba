@@ -92,13 +92,25 @@ echo ============================================
 echo.
 
 rem ---- 1. الأدوات المطلوبة ----
-for %%T in (node npm git python) do (
+for %%T in (node npm git) do (
   where %%T >nul 2>&1
   if errorlevel 1 (
     echo [خطأ] الأداة %%T غير مثبتة أو غير موجودة في PATH.
     echo       ثبّتها ثم أعد تشغيل هذا الملف.
     goto :fail
   )
+)
+
+set "PY="
+python --version >nul 2>&1
+if not errorlevel 1 set "PY=python"
+if not defined PY (
+  py --version >nul 2>&1
+  if not errorlevel 1 set "PY=py"
+)
+if not defined PY (
+  echo [خطأ] Python غير مثبت أو غير موجود في PATH.
+  goto :fail
 )
 
 rem ---- 2. مستودع GitHub ----
@@ -150,17 +162,18 @@ popd
 rem ---- 4. تصدير الأكواد ----
 echo.
 echo [5/6] تصدير الأكواد ^(all_codes^)...
-python export_all_codes.py
+%PY% export_all_codes.py
 if errorlevel 1 ( echo [فشل] فشل تصدير الأكواد. & goto :fail )
 
 rem ---- 5. النشر ----
 echo.
 echo [6/6] النشر إلى GitHub...
+set "TODAY="
+for /f "delims=" %%D in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "TODAY=%%D"
 git add -A
 if errorlevel 1 ( echo [فشل] فشل git add. & goto :fail )
 git diff --cached --quiet
 if errorlevel 1 (
-  for /f "delims=" %%D in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "TODAY=%%D"
   git commit -m "chore: release %TODAY%"
   if errorlevel 1 ( echo [فشل] فشل git commit. & goto :fail )
 ) else (
@@ -181,7 +194,7 @@ if "%SITE%"=="" (
 )
 set "HESBA_SITE=%SITE%"
 set "HESBA_ICO=%~dp0Hesba.ico"
-powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); Set-Content -Path (Join-Path $d 'Hesba.url') -Encoding ASCII -Value @('[InternetShortcut]',('URL='+$env:HESBA_SITE),('IconFile='+$env:HESBA_ICO),'IconIndex=0')"
+powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); Set-Content -Path (Join-Path $d 'Hesba.url') -Encoding UTF8 -Value @('[InternetShortcut]',('URL='+$env:HESBA_SITE),('IconFile='+$env:HESBA_ICO),'IconIndex=0')"
 if errorlevel 1 ( echo [تنبيه] تعذّر إنشاء الاختصار على سطح المكتب. ) else ( echo تم إنشاء اختصار Hesba على سطح المكتب. )
 
 echo.
@@ -8902,6 +8915,8 @@ export default defineConfig({
             '**/ibm-plex-sans-arabic-{arabic,latin,latin-ext}-*.woff2',
           ],
           navigateFallback: 'index.html',
+          // /hesba/spike/ is a separate static page, never the app shell.
+          navigateFallbackDenylist: [/\/spike\//],
         },
       }),
   ],

@@ -56,6 +56,8 @@ export default defineConfig({
             '**/ibm-plex-sans-arabic-{arabic,latin,latin-ext}-*.woff2',
           ],
           navigateFallback: 'index.html',
+          // /hesba/spike/ is a separate static page, never the app shell.
+          navigateFallbackDenylist: [/\/spike\//],
         },
       }),
   ],
