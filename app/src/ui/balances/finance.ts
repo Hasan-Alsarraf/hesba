@@ -32,6 +32,22 @@ export function memberLabel(finance: Finance, id: Id, t: (key: 'members.deletedN
   return finance.deletedIds.has(id) ? t('members.deletedName', { name }) : name;
 }
 
+/**
+ * Who can be picked as a party of a recorded transfer: every live member, then deleted members who
+ * still have a non-zero balance (labeled with the "deleted" marker) so a suggested transfer that
+ * involves one is visible and can be settled.
+ */
+export function transferParties(
+  members: Member[], finance: Finance, t: (key: 'members.deletedName', o: { name: string }) => string,
+): { id: Id; label: string }[] {
+  const live = members.filter((m) => !m.deleted).map((m) => ({ id: m.id, label: m.name }));
+  const liveIds = new Set(live.map((p) => p.id));
+  const deleted = finance.balances
+    .filter((b) => b.net !== 0 && finance.deletedIds.has(b.memberId) && !liveIds.has(b.memberId))
+    .map((b) => ({ id: b.memberId, label: memberLabel(finance, b.memberId, t) }));
+  return [...live, ...deleted];
+}
+
 /** The repo reads loadFinance needs (the app repo, or a test repo bound to another database). */
 export interface FinanceSource {
   listMembers(groupId: Id, o?: { includeDeleted?: boolean }): Promise<Member[]>;

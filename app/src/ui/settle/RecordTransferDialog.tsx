@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatAmount, parseAmount } from '../../core/money';
 import type { Group, Id, Member } from '../../core/types';
 import { repo } from '../../data/repo';
-import type { Finance } from '../balances/finance';
+import { transferParties, type Finance } from '../balances/finance';
 import { inputClass, labelClass, primaryButtonClass } from '../components/fields';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/toastContext';
@@ -41,9 +41,13 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
-  const first = finance.transfers[0];
-  const [fromId, setFromId] = useState<Id>(first?.fromId ?? members[0]?.id ?? '');
-  const [toId, setToId] = useState<Id>(first?.toId ?? members[1]?.id ?? members[0]?.id ?? '');
+  // Options: live members plus deleted members with a balance (labeled), so the seeded suggestion
+  // is always one of the visible options and saving records exactly the parties shown.
+  const parties = transferParties(members, finance, t);
+  const shown = new Set(parties.map((p) => p.id));
+  const first = finance.transfers.find((tr) => shown.has(tr.fromId) && shown.has(tr.toId));
+  const [fromId, setFromId] = useState<Id>(first?.fromId ?? parties[0]?.id ?? '');
+  const [toId, setToId] = useState<Id>(first?.toId ?? parties[1]?.id ?? parties[0]?.id ?? '');
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -82,7 +86,7 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
     <div>
       <label htmlFor={id} className={labelClass}>{label}</label>
       <select id={id} className={inputClass} value={value} onChange={(e) => edit(set)(e.target.value)}>
-        {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        {parties.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select>
     </div>
   );

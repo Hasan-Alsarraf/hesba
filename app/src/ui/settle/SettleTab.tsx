@@ -4,7 +4,7 @@ import { formatAmount } from '../../core/money';
 import type { Transfer } from '../../core/settle';
 import type { Group, Member, Settlement } from '../../core/types';
 import { repo } from '../../data/repo';
-import { memberLabel, type Finance } from '../balances/finance';
+import { memberLabel, transferParties, type Finance } from '../balances/finance';
 import { Avatar } from '../components/Avatar';
 import { Card } from '../components/Card';
 import { ghostButtonClass } from '../components/fields';
@@ -83,7 +83,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
             ))}
           </StaggerList>
         )}
-        {members.length >= 2 && (
+        {transferParties(members, finance, t).length >= 2 && (
           <button type="button" className={`${ghostButtonClass} mt-3 py-2.5`} onClick={() => setRecording(true)}>
             {t('settle.record')}
           </button>
