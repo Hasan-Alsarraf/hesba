@@ -9,6 +9,8 @@ import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/toastContext';
 
 const FORM_ID = 'record-transfer-form';
+/** Read at save time (in the submit handler, never during render). */
+const savedAt = (): number => Date.now();
 
 interface Props {
   open: boolean;
@@ -25,7 +27,7 @@ export function RecordTransferDialog({ open, onClose, group, members, finance }:
   return (
     <Sheet open={open} onClose={onClose} title={t('settle.recordTitle')}
       footer={<RecordFooter pending={pending} />}>
-      <TransferFields group={group} members={members} finance={finance} onClose={onClose} setPending={setPending} />
+      <TransferFields group={group} members={members} finance={finance} onClose={onClose} onPending={setPending} />
     </Sheet>
   );
 }
@@ -35,7 +37,7 @@ function RecordFooter({ pending }: { pending: boolean }) {
   return <button type="submit" form={FORM_ID} disabled={pending} className={primaryButtonClass}>{t('settle.recordSave')}</button>;
 }
 
-function TransferFields({ group, members, finance, onClose, setPending }: Omit<Props, 'open'> & { setPending: (v: boolean) => void }) {
+function TransferFields({ group, members, finance, onClose, onPending }: Omit<Props, 'open'> & { onPending: (v: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
@@ -54,6 +56,7 @@ function TransferFields({ group, members, finance, onClose, setPending }: Omit<P
   const amount = parseAmount(amountText, group.currency);
   const exceeds = amount !== null && (amount > owedByFrom || amount > dueToTo);
   const limit = Math.min(owedByFrom, dueToTo);
+  const echo = amount === null ? null : formatAmount(amount, group.currency, lang);
 
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setError(undefined); setConfirmExcess(false); };
 
@@ -67,12 +70,12 @@ function TransferFields({ group, members, finance, onClose, setPending }: Omit<P
     }
     if (pendingRef.current) return; // a double tap must not record the transfer twice
     pendingRef.current = true;
-    setPending(true);
+    onPending(true);
     repo.addSettlement({
-      groupId: group.id, fromId, toId, amountMinor: amount, occurredAt: Date.now(),
+      groupId: group.id, fromId, toId, amountMinor: amount, occurredAt: savedAt(),
       ...(note.trim() !== '' ? { note: note.trim() } : {}),
     }).then(onClose, () => toast.show({ message: t('settle.failed') }))
-      .finally(() => { pendingRef.current = false; setPending(false); });
+      .finally(() => { pendingRef.current = false; onPending(false); });
   };
 
   const select = (id: string, label: string, value: Id, set: (v: Id) => void) => (
@@ -94,11 +97,7 @@ function TransferFields({ group, members, finance, onClose, setPending }: Omit<P
           value={amountText} onChange={(e) => edit(setAmountText)(e.target.value)} aria-describedby="transfer-amount-echo" />
         {/* Echo of the parsed amount, so "1,250" visibly reads as the amount that will be saved. */}
         <p id="transfer-amount-echo" aria-live="polite" className="mt-1.5 min-h-5 text-sm text-muted">
-          {amount !== null && (
-            <span data-testid="amount-echo">
-              {t('settle.amountEcho', { amount: formatAmount(amount, group.currency, lang) })}
-            </span>
-          )}
+          {echo !== null && <span data-testid="amount-echo">{t('settle.amountEcho', { amount: echo })}</span>}
         </p>
       </div>
       <div>
