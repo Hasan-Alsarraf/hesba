@@ -1006,6 +1006,11 @@ function saveToken(t: StoredToken | null): void {
   } catch { /* in-memory copy is enough */ }
 }
 
+/** Forgets the stored access token on this device (memory and localStorage), without revoking it. */
+export function clearStoredToken(): void {
+  saveToken(null);
+}
+
 /** True once the user chose Google sync on this device (survives token expiry). */
 const signedIn = createStore<boolean>(false);
 export const signedIn$: Subscribable<boolean> = signedIn;
@@ -1286,13 +1291,17 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
           throw new RepoError('INVALID_EXPENSE', 'amountMinor must be a positive safe integer');
         }
         if (input.participantIds.length === 0) throw new RepoError('INVALID_EXPENSE', 'participants required');
-        const members = (await db.members.where('groupId').equals(input.groupId).toArray()).filter((m) => !m.deleted);
-        const ids = new Set(members.map((m) => m.id));
+        const { id, ...rest } = input;
+        const prev = id !== undefined ? await db.expenses.get(id) : undefined;
+        const members = await db.members.where('groupId').equals(input.groupId).toArray();
+        // On an edit, people already on the stored expense stay allowed even if deleted since (e.g. a
+        // synced delete): dropping them would silently re-split an earlier expense. Newly added
+        // people must be live members.
+        const kept = new Set(prev && prev.groupId === input.groupId ? [prev.payerId, ...prev.participantIds] : []);
+        const ids = new Set(members.filter((m) => !m.deleted || kept.has(m.id)).map((m) => m.id));
         if (!ids.has(input.payerId) || !input.participantIds.every((p) => ids.has(p))) {
           throw new RepoError('INVALID_EXPENSE', 'payer/participants must be members of the group');
         }
-        const { id, ...rest } = input;
-        const prev = id !== undefined ? await db.expenses.get(id) : undefined;
         if (prev) {
           const next = touch(prev, { ...prev, ...rest, seq: prev.seq });
           await db.expenses.put(next);
@@ -3121,6 +3130,22 @@ export function memberLabel(finance: Finance, id: Id, t: (key: 'members.deletedN
   return finance.deletedIds.has(id) ? t('members.deletedName', { name }) : name;
 }
 
+/**
+ * Who can be picked as a party of a recorded transfer: every live member, then deleted members who
+ * still have a non-zero balance (labeled with the "deleted" marker) so a suggested transfer that
+ * involves one is visible and can be settled.
+ */
+export function transferParties(
+  members: Member[], finance: Finance, t: (key: 'members.deletedName', o: { name: string }) => string,
+): { id: Id; label: string }[] {
+  const live = members.filter((m) => !m.deleted).map((m) => ({ id: m.id, label: m.name }));
+  const liveIds = new Set(live.map((p) => p.id));
+  const deleted = finance.balances
+    .filter((b) => b.net !== 0 && finance.deletedIds.has(b.memberId) && !liveIds.has(b.memberId))
+    .map((b) => ({ id: b.memberId, label: memberLabel(finance, b.memberId, t) }));
+  return [...live, ...deleted];
+}
+
 /** The repo reads loadFinance needs (the app repo, or a test repo bound to another database). */
 export interface FinanceSource {
   listMembers(groupId: Id, o?: { includeDeleted?: boolean }): Promise<Member[]>;
@@ -3871,7 +3896,11 @@ interface ExpenseSheetProps {
   open: boolean;
   onClose: () => void;
   group: Group;
-  /** Every non-deleted member of the group (left ones included), by join order. */
+  /**
+   * Every member of the group, deleted ones included, by join order. Deleted members are never
+   * offered for a new expense; on an edit those already on the expense stay (labeled) so saving
+   * does not silently re-split it.
+   */
   members: Member[];
   /** All expenses including soft-deleted ones (the next seq must skip them too). */
   allExpenses: Expense[];
@@ -3909,10 +3938,11 @@ export function ExpenseSheet({ open, onClose, group, members, allExpenses, expen
     });
   };
 
+  const empty = expense ? members.length === 0 : !members.some((m) => !m.deleted);
   return (
     <Sheet open={open} onClose={onClose} title={expense ? t('expenses.editTitle') : t('expenses.addTitle')}
-      footer={<button type="submit" form={FORM_ID} className={primaryButtonClass} disabled={members.length === 0}>{t('expenses.save')}</button>}>
-      {members.length === 0 ? (
+      footer={<button type="submit" form={FORM_ID} className={primaryButtonClass} disabled={empty}>{t('expenses.save')}</button>}>
+      {empty ? (
         <p className="py-6 text-center text-sm leading-relaxed text-muted">{t('expenses.noMembers')}</p>
       ) : (
         <ExpenseFields key={expense?.id ?? 'new'} group={group} members={members} allExpenses={allExpenses}
@@ -3951,6 +3981,12 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const [amountShake, shakeAmount] = useShake<HTMLDivElement>();
   const [partsShake, shakeParts] = useShake<HTMLDivElement>();
 
+  const label = (m: Member) => (m.deleted ? t('members.deletedName', { name: m.name }) : m.name);
+  // Deleted members already on the stored expense (payer or participant): kept, never newly offered.
+  const kept = new Set(expense ? [expense.payerId, ...expense.participantIds] : []);
+  const pickable = members.filter((m) => !m.deleted || kept.has(m.id));
+  const keptDeleted = (ids: Iterable<Id>) => [...ids].filter((id) => members.some((m) => m.deleted && m.id === id));
+
   const payerOptions = activeMembers(members, now);
   const payerList = expense && !payerOptions.some((m) => m.id === expense.payerId)
     ? [...payerOptions, ...members.filter((m) => m.id === expense.payerId)]
@@ -3959,11 +3995,12 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
     if (expense) return expense.payerId;
     const last = allExpenses.filter((e) => !e.deleted).reduce<Expense | undefined>((m, e) => (!m || e.seq > m.seq ? e : m), undefined);
     if (last && payerOptions.some((m) => m.id === last.payerId)) return last.payerId;
-    return (payerOptions[0] ?? members[0]).id;
+    return (payerOptions[0] ?? members.find((m) => !m.deleted) ?? members[0]).id;
   });
 
   const amountMinor = parseAmount(amountText, currency);
-  const memberOrder = members.map((m) => m.id);
+  // All members (deleted included) by join order: the same order the balances use.
+  const memberOrder = [...members].sort((a, b) => a.joinOrder - b.joinOrder).map((m) => m.id);
   const seq = expense?.seq ?? allExpenses.reduce((m, e) => Math.max(m, e.seq), -1) + 1;
   const shares = amountMinor !== null && selected.size > 0
     ? splitExpense({ amountMinor, seq, participantIds: memberOrder.filter((id) => selected.has(id)) }, memberOrder)
@@ -4005,7 +4042,8 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
       description: description.trim(),
       category,
       occurredAt,
-      forAll: sameSet(selected, defaultParticipants(members, occurredAt)),
+      // A deleted participant kept on an edit does not make it "not for everyone".
+      forAll: sameSet(selected, [...defaultParticipants(members, occurredAt), ...keptDeleted(selected)]),
       participantIds: memberOrder.filter((id) => selected.has(id)),
     }).finally(() => setSaving(false));
   };
@@ -4031,7 +4069,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
               <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => setPayerId(m.id)}
                 className={`flex w-16 shrink-0 flex-col items-center gap-1 rounded-2xl border px-1 py-2 transition-colors ${on ? 'border-accent bg-accent/10' : 'border-transparent'}`}>
                 <Avatar name={m.name} size="md" muted={m.leftAt !== undefined} />
-                <span className={`w-full truncate text-center text-xs ${on ? 'font-semibold text-ink' : 'text-muted'}`}>{m.name}</span>
+                <span className={`w-full truncate text-center text-xs ${on ? 'font-semibold text-ink' : 'text-muted'}`}>{label(m)}</span>
               </button>
             );
           })}
@@ -4062,7 +4100,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
       <section>
         <h3 className={sectionTitle}>{t('expenses.participants')}</h3>
         <div ref={partsShake}>
-          <ParticipantPicker members={members} selected={selected} onToggle={toggle} />
+          <ParticipantPicker members={pickable} selected={selected} onToggle={toggle} />
         </div>
         {errors.participants && <p role="alert" className="mt-2 text-sm text-neg">{errors.participants}</p>}
       </section>
@@ -4074,7 +4112,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
             {members.filter((m) => shares.has(m.id)).map((m) => (
               <li key={m.id} data-testid="share-row" className="flex items-center gap-2 text-sm">
                 <Avatar name={m.name} size="sm" />
-                <span className="flex-1 truncate">{m.name}</span>
+                <span className="flex-1 truncate">{label(m)}</span>
                 <span className="tabular font-semibold">{money(shares.get(m.id)!)}</span>
               </li>
             ))}
@@ -4113,6 +4151,7 @@ import { emojiOf } from './categories';
 
 interface ExpensesTabProps {
   group: Group;
+  /** Every member, deleted ones included (an expense may still reference one; shown with a marker). */
   members: Member[];
   /** Non-deleted expenses. */
   expenses: Expense[];
@@ -4125,7 +4164,7 @@ export function ExpensesTab({ group, members, expenses, onOpen }: ExpensesTabPro
   const lang: Lang = i18n.language === 'en' ? 'en' : 'ar';
   if (expenses.length === 0) return <Placeholder text={t('expenses.empty')} />;
 
-  const names = new Map(members.map((m) => [m.id, m.name]));
+  const names = new Map(members.map((m) => [m.id, m.deleted ? t('members.deletedName', { name: m.name }) : m.name]));
   const sorted = [...expenses].sort((a, b) => b.occurredAt - a.occurredAt || b.seq - a.seq);
   const days: { key: string; at: number; items: Expense[] }[] = [];
   for (const e of sorted) {
@@ -4181,7 +4220,10 @@ interface ParticipantPickerProps {
   onToggle: (id: Id) => void;
 }
 
-/** Every member of the group, ticked or not. Members who left stay listed (marked) and can still be ticked. */
+/**
+ * Every member offered, ticked or not. Members who left stay listed (marked) and can still be ticked.
+ * A deleted member is only passed in when already on the edited expense, and is labeled as deleted.
+ */
 export function ParticipantPicker({ members, selected, onToggle }: ParticipantPickerProps) {
   const { t } = useTranslation();
   return (
@@ -4195,7 +4237,7 @@ export function ParticipantPicker({ members, selected, onToggle }: ParticipantPi
               className={`flex w-full items-center gap-2 rounded-2xl border px-3 py-2 text-start transition-colors ${on ? 'border-accent bg-accent/10' : 'border-line bg-bg'}`}>
               <Avatar name={m.name} size="sm" muted={left && !on} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{m.name}</span>
+                <span className="block truncate text-sm font-medium">{m.deleted ? t('members.deletedName', { name: m.name }) : m.name}</span>
                 {left && <span className="block text-xs text-muted">{t('members.left')}</span>}
               </span>
               <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border ${on ? 'border-transparent bg-sunset text-on-accent' : 'border-line'}`}>
@@ -4752,6 +4794,7 @@ app/src/ui/lock/lockStore.ts
 ================================================================================
 import { hashPin, isValidPin, verifyPin, type StoredPin } from '../../core/pin';
 import { db } from '../../data/db';
+import { clearStoredToken } from '../../data/googleAuth';
 import { getSetting, setSetting } from '../../data/repo';
 import { createStore, type Subscribable } from '../../data/sync';
 
@@ -4882,6 +4925,7 @@ export async function clearPin(): Promise<void> {
  */
 export async function wipeLocalData(): Promise<void> {
   await db.delete();
+  clearStoredToken();
   try {
     localStorage.removeItem(FAIL_KEY);
     sessionStorage.clear();
@@ -5292,7 +5336,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.25, ease: EASE_OUT }}>
           {tab === 'expenses' && group && data && expenses
-            ? <ExpensesTab group={group} members={data.members} expenses={expenses} onOpen={(expense) => setSheet({ open: true, expense })} />
+            ? <ExpensesTab group={group} members={data.allMembers} expenses={expenses} onOpen={(expense) => setSheet({ open: true, expense })} />
             : tab === 'balances' && group && data && finance
               ? <BalancesTab group={group} members={data.members} finance={finance} />
               : tab === 'settle' && group && data && finance
@@ -5305,7 +5349,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
       <Fab label={t('group.addExpense')} onClick={() => setSheet({ open: true })} />
       {group && data && (
         <ExpenseSheet open={sheet.open} onClose={() => setSheet((s) => ({ ...s, open: false }))} group={group}
-          members={data.members} allExpenses={data.all} expense={sheet.expense} />
+          members={data.allMembers} allExpenses={data.all} expense={sheet.expense} />
       )}
     </>
   );
@@ -6036,7 +6080,7 @@ import { useTranslation } from 'react-i18next';
 import { formatAmount, parseAmount } from '../../core/money';
 import type { Group, Id, Member } from '../../core/types';
 import { repo } from '../../data/repo';
-import type { Finance } from '../balances/finance';
+import { transferParties, type Finance } from '../balances/finance';
 import { inputClass, labelClass, primaryButtonClass } from '../components/fields';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/toastContext';
@@ -6074,9 +6118,13 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
-  const first = finance.transfers[0];
-  const [fromId, setFromId] = useState<Id>(first?.fromId ?? members[0]?.id ?? '');
-  const [toId, setToId] = useState<Id>(first?.toId ?? members[1]?.id ?? members[0]?.id ?? '');
+  // Options: live members plus deleted members with a balance (labeled), so the seeded suggestion
+  // is always one of the visible options and saving records exactly the parties shown.
+  const parties = transferParties(members, finance, t);
+  const shown = new Set(parties.map((p) => p.id));
+  const first = finance.transfers.find((tr) => shown.has(tr.fromId) && shown.has(tr.toId));
+  const [fromId, setFromId] = useState<Id>(first?.fromId ?? parties[0]?.id ?? '');
+  const [toId, setToId] = useState<Id>(first?.toId ?? parties[1]?.id ?? parties[0]?.id ?? '');
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -6115,7 +6163,7 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
     <div>
       <label htmlFor={id} className={labelClass}>{label}</label>
       <select id={id} className={inputClass} value={value} onChange={(e) => edit(set)(e.target.value)}>
-        {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        {parties.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select>
     </div>
   );
@@ -6159,7 +6207,7 @@ import { formatAmount } from '../../core/money';
 import type { Transfer } from '../../core/settle';
 import type { Group, Member, Settlement } from '../../core/types';
 import { repo } from '../../data/repo';
-import { memberLabel, type Finance } from '../balances/finance';
+import { memberLabel, transferParties, type Finance } from '../balances/finance';
 import { Avatar } from '../components/Avatar';
 import { Card } from '../components/Card';
 import { ghostButtonClass } from '../components/fields';
@@ -6238,7 +6286,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
             ))}
           </StaggerList>
         )}
-        {members.length >= 2 && (
+        {transferParties(members, finance, t).length >= 2 && (
           <button type="button" className={`${ghostButtonClass} mt-3 py-2.5`} onClick={() => setRecording(true)}>
             {t('settle.record')}
           </button>
@@ -7329,6 +7377,29 @@ describe('expenses', () => {
     ];
     for (const b of bad) await expect(repo.saveExpense(b)).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
   });
+  it('editing an expense keeps a participant/payer deleted since (synced delete), but never adds a deleted member', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const c = await repo.addMember(g.id, { name: 'C' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, b.id, [a.id, b.id], { amountMinor: 1001 }));
+    // Another device deleted B and C (a synced tombstone); this device still has the expense.
+    await db.members.update(b.id, { deleted: true });
+    await db.members.update(c.id, { deleted: true });
+
+    const edited = await repo.saveExpense({ ...exp(g.id, b.id, [a.id, b.id], { amountMinor: 1001 }), id: e.id, description: 'renamed' });
+    expect(edited.description).toBe('renamed');
+    expect(edited.payerId).toBe(b.id);
+    expect(edited.participantIds).toEqual([a.id, b.id]);
+    expect(edited.seq).toBe(e.seq);
+
+    // Adding a deleted member who was not on the expense is refused, on edit and on a new expense.
+    await expect(repo.saveExpense({ ...exp(g.id, b.id, [a.id, b.id, c.id]), id: e.id }))
+      .rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    await expect(repo.saveExpense({ ...exp(g.id, c.id, [a.id]), id: e.id })).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    await expect(repo.saveExpense(exp(g.id, a.id, [a.id, b.id]))).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    await expect(repo.saveExpense(exp(g.id, b.id, [a.id]))).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+  });
 });
 
 describe('settlements', () => {
@@ -7813,6 +7884,84 @@ test('a deleted member referenced by a synced expense shows with a marker and no
   await page.evaluate((id) => { location.hash = `#/g/${id}/report`; }, groupId);
   await expect(page.getByTestId('report')).toContainText('سامي (محذوف)');
   await expect(page.getByTestId('route-error')).toHaveCount(0);
+});
+
+/** حسن pays 100 for حسن + سامي, سامي pays 20 for both; then سامي is deleted on another device (synced). */
+async function seedDeleted(page: import('@playwright/test').Page) {
+  await page.goto('./');
+  return page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    const g = await repo.createGroup({ name: 'رحلة', icon: '🏖️', color: '#ff5e7a', currency: 'KWD' });
+    const p = await repo.addMember(g.id, { name: 'حسن' }, 'now');
+    const x = await repo.addMember(g.id, { name: 'سامي' }, 'now');
+    const base = { groupId: g.id, participantIds: [p.id, x.id], description: '', category: 'other' as const, forAll: true };
+    const e1 = await repo.saveExpense({ ...base, payerId: p.id, amountMinor: 10001, occurredAt: Date.now() - 1000 });
+    const e2 = await repo.saveExpense({ ...base, payerId: x.id, amountMinor: 2000, description: 'قهوة', occurredAt: Date.now() });
+    const snap = await repo.exportSnapshot();
+    const m = snap.members.find((r) => r.id === x.id)!;
+    await repo.importSnapshot({ ...snap, members: [{ ...m, deleted: true, rev: m.rev + 1, updatedAt: m.updatedAt + 10 }] });
+    return { groupId: g.id, p: p.id, x: x.id, e1: e1.id, e2: e2.id };
+  });
+}
+
+test('record-transfer dialog shows a deleted party that is suggested, and records exactly the shown parties', async ({ page }) => {
+  const s = await seedDeleted(page);
+  await page.evaluate((id) => { location.hash = `#/g/${id}/settle`; }, s.groupId);
+  await page.getByRole('button', { name: 'تسجيل تحويل' }).click();
+  const dlg = page.getByRole('dialog', { name: 'تسجيل تحويل' });
+  const from = dlg.getByLabel('من');
+  const to = dlg.getByLabel('إلى');
+  await expect(from.locator('option:checked')).toHaveText('سامي (محذوف)');
+  await expect(to.locator('option:checked')).toHaveText('حسن');
+  await expect(from).toHaveValue(s.x);
+  await expect(to).toHaveValue(s.p);
+
+  await dlg.getByLabel('المبلغ').fill('4');
+  await dlg.getByRole('button', { name: 'حفظ' }).click();
+  await expect(dlg).toBeHidden();
+  const saved = await page.evaluate(async (gid) => (await window.__hesba.listSettlements(gid)).map((r) => [r.fromId, r.toId, r.amountMinor]), s.groupId);
+  expect(saved).toEqual([[s.x, s.p, 4000]]);
+});
+
+test('editing only the description of an expense with a deleted participant keeps participants and shares', async ({ page }) => {
+  const s = await seedDeleted(page);
+  const before = await page.evaluate(async (gid) => await window.__hesba.listExpenses(gid), s.groupId);
+  await page.evaluate((id) => { location.hash = `#/g/${id}/expenses`; }, s.groupId);
+  const rows = page.getByTestId('expense-row');
+  await expect(rows).toHaveCount(2);
+  // The deleted payer is named (with the marker) in the list.
+  await expect(rows.filter({ hasText: 'قهوة' })).toContainText('سامي (محذوف)');
+
+  await rows.filter({ hasNotText: 'قهوة' }).click();
+  const sheet = page.getByRole('dialog', { name: 'تعديل المصروف' });
+  await expect(sheet.getByTestId('share-row')).toHaveCount(2);
+  await expect(sheet.getByRole('checkbox', { name: /سامي \(محذوف\)/ })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByLabel('الوصف').fill('عشاء');
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(rows.filter({ hasText: 'عشاء' })).toHaveCount(1);
+
+  const after = await page.evaluate(async (gid) => await window.__hesba.listExpenses(gid), s.groupId);
+  const was = before.find((e) => e.id === s.e1)!;
+  const now = after.find((e) => e.id === s.e1)!;
+  expect(now.description).toBe('عشاء');
+  expect(now.participantIds).toEqual(was.participantIds);
+  expect(now.payerId).toBe(s.p);
+  expect([now.amountMinor, now.seq]).toEqual([was.amountMinor, was.seq]);
+
+  // The deleted payer of the other expense stays selected (and labeled) when it is opened.
+  await rows.filter({ hasText: 'قهوة' }).click();
+  await expect(sheet.getByRole('radio', { name: 'سامي (محذوف)' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  const coffee = (await page.evaluate(async (gid) => await window.__hesba.listExpenses(gid), s.groupId)).find((e) => e.id === s.e2)!;
+  expect([coffee.payerId, coffee.participantIds]).toEqual([s.x, [s.p, s.x]]);
+
+  // A new expense never offers the deleted member.
+  await page.getByRole('button', { name: 'إضافة مصروف' }).click();
+  const add = page.getByRole('dialog', { name: 'إضافة مصروف' });
+  await expect(add.getByRole('checkbox')).toHaveCount(1);
+  await expect(add.getByRole('radio', { name: /سامي/ })).toHaveCount(0);
 });
 
 
@@ -8854,8 +9003,10 @@ describe('forgot PIN without Google: the one sanctioned wipe', () => {
     const m = await repo.addMember(g.id, { name: 'حسن', phone: '' }, 'now');
     await repo.saveExpense({ groupId: g.id, payerId: m.id, amountMinor: 1000, description: 'x', category: 'food', occurredAt: 1, forAll: true, participantIds: [m.id] });
     await setPin('1234');
+    localStorage.setItem('hesba.gtoken', JSON.stringify({ token: 'tok', exp: Date.now() + 60_000 }));
 
     await wipeLocalData();
+    expect(localStorage.getItem('hesba.gtoken')).toBeNull();
     await db.open(); // what a reload does
 
     expect(await db.groups.count()).toBe(0);
