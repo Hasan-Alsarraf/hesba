@@ -7,6 +7,7 @@ declare global {
       repo: typeof import('../../src/data/repo').repo;
       listMembers: typeof import('../../src/data/repo').listMembers;
       listExpenses: typeof import('../../src/data/repo').listExpenses;
+      listSettlements: typeof import('../../src/data/repo').listSettlements;
     };
   }
 }

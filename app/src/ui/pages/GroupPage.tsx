@@ -5,7 +5,9 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { activeMembers } from '../../core/membership';
 import { formatAmount } from '../../core/money';
 import type { Expense } from '../../core/types';
-import { getGroup, isCurrencyLocked, listExpenses, listMembers } from '../../data/repo';
+import { getGroup, isCurrencyLocked, listExpenses, listMembers, listSettlements } from '../../data/repo';
+import { BalancesTab } from '../balances/BalancesTab';
+import { deriveFinance } from '../balances/finance';
 import { Card } from '../components/Card';
 import { Fab } from '../components/Fab';
 import { ReportIcon, UsersIcon } from '../components/icons';
@@ -14,6 +16,7 @@ import { Tabs } from '../components/Tabs';
 import { ExpenseSheet } from '../expenses/ExpenseSheet';
 import { ExpensesTab } from '../expenses/ExpensesTab';
 import { GroupForm } from '../groups/GroupForm';
+import { SettleTab } from '../settle/SettleTab';
 import { useLive } from '../useLive';
 import { Placeholder } from './PageHeader';
 
@@ -34,6 +37,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
     return {
       members,
       all: await listExpenses(id, { includeDeleted: true }),
+      settlements: await listSettlements(id),
       headcount: activeMembers(members, Date.now()).length,
     };
   }, [id]);
@@ -46,6 +50,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   const expenses = data?.all.filter((e) => !e.deleted);
   const total = expenses?.reduce((sum, e) => sum + e.amountMinor, 0);
   const headcount = data?.headcount ?? 0;
+  const finance = data && expenses ? deriveFinance(data.members, expenses, data.settlements) : undefined;
   const money = (minor: number | undefined) => (group && minor !== undefined ? formatAmount(minor, group.currency, lang) : '—');
 
   return (
@@ -95,7 +100,11 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
           transition={{ duration: 0.25, ease: EASE_OUT }}>
           {tab === 'expenses' && group && data && expenses
             ? <ExpensesTab group={group} members={data.members} expenses={expenses} onOpen={(expense) => setSheet({ open: true, expense })} />
-            : tab !== 'expenses' && <Placeholder text={t('group.placeholder')} />}
+            : tab === 'balances' && group && data && finance
+              ? <BalancesTab group={group} members={data.members} finance={finance} />
+              : tab === 'settle' && group && data && finance
+                ? <SettleTab group={group} members={data.members} finance={finance} settlements={data.settlements} />
+                : null}
         </motion.section>
       </AnimatePresence>
 

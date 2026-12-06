@@ -149,5 +149,40 @@
       "activities": "Activities",
       "other": "Other"
     }
+  },
+  "balances": {
+    "empty": "No members yet. Add your friends to see balances.",
+    "paid": "Paid",
+    "share": "Share",
+    "owed": "is owed",
+    "owes": "owes",
+    "settled": "settled",
+    "whatsapp": "WhatsApp",
+    "whatsappTo": "Send {{name}}'s summary on WhatsApp",
+    "shareSummary": "Share summary"
+  },
+  "settle": {
+    "suggested": "Suggested transfers",
+    "allSettled": "Everyone is settled, no transfers needed 🎉",
+    "transferLine": "{{from}} → {{to}}",
+    "done": "Mark as done",
+    "record": "Record a transfer",
+    "recordTitle": "Record a transfer",
+    "recordSave": "Save",
+    "from": "From",
+    "to": "To",
+    "amount": "Amount",
+    "note": "Note (optional)",
+    "completed": "Completed transfers",
+    "noneCompleted": "No transfers recorded yet.",
+    "delete": "Delete",
+    "deleted": "Transfer deleted",
+    "failed": "Could not complete the action. Try again.",
+    "excessWarning": "This is more than what is owed (limit {{limit}}).",
+    "excessConfirm": "Press Save again to confirm.",
+    "errors": {
+      "amount": "Enter a valid amount above zero",
+      "sameMember": "Pick two different members"
+    }
   }
 }

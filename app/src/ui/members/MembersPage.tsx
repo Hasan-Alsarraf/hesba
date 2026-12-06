@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { memberMessage, waLink } from '../../core/whatsapp';
+import { deriveFinance, openWhatsApp } from '../balances/finance';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
-  getGroup, listExpenses, listMembers, previewJoinFromStart, repo, RepoError,
+  getGroup, listExpenses, listMembers, listSettlements, previewJoinFromStart, repo, RepoError,
 } from '../../data/repo';
 import type { Member } from '../../core/types';
 import { Avatar } from '../components/Avatar';
@@ -18,15 +20,27 @@ import { JoinModeDialog } from './JoinModeDialog';
 import { MemberForm, type MemberValues } from './MemberForm';
 
 export function MembersPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const toast = useToast();
   const guard = (p: Promise<unknown>) => { p.catch(() => toast.show({ message: t('members.actionFailed') })); };
   const data = useLive(async () => {
     const group = await getGroup(id);
     if (!group || group.deleted) return null;
-    return { group, members: await listMembers(id), expenseCount: (await listExpenses(id)).length };
+    const members = await listMembers(id);
+    const expenses = await listExpenses(id);
+    const finance = deriveFinance(members, expenses, await listSettlements(id));
+    return { group, members, expenseCount: expenses.length, finance };
   }, [id]);
+
+  const lang = i18n.language === 'en' ? 'en' : 'ar';
+  const sendWhatsApp = (m: Member) => {
+    if (!data) return;
+    const { finance, group } = data;
+    const b = finance.balances.find((x) => x.memberId === m.id)
+      ?? { memberId: m.id, paid: 0, share: 0, sent: 0, received: 0, net: 0 };
+    openWhatsApp(waLink(m.phone, memberMessage(group.name, b, finance.transfers, finance.names, group.currency, lang)));
+  };
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Member | undefined>();
@@ -97,6 +111,8 @@ export function MembersPage() {
                     {left
                       ? <button type="button" className={ghostButtonClass} onClick={() => guard(repo.rejoinMember(m.id))}>{t('members.rejoin')}</button>
                       : <button type="button" className={ghostButtonClass} onClick={() => guard(repo.leaveMember(m.id, Date.now()))}>{t('members.leave')}</button>}
+                    <button type="button" className={ghostButtonClass} aria-label={t('balances.whatsappTo', { name: m.name })}
+                      onClick={() => sendWhatsApp(m)}>{t('balances.whatsapp')}</button>
                     <button type="button" className={`${ghostButtonClass} text-neg`}
                       onClick={() => setDeleting({ open: true, member: m, blocked: false })}>{t('members.delete')}</button>
                   </div>

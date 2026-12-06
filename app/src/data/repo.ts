@@ -232,6 +232,7 @@ export const repo = {
     return s;
   },
   deleteSettlement: (id: Id) => setDeleted(db.settlements, id, true, 'settlement'),
+  restoreSettlement: (id: Id) => setDeleted(db.settlements, id, false, 'settlement'),
 
   /** Includes soft-deleted records (tombstones are needed for sync). */
   async exportSnapshot(): Promise<Snapshot> {
