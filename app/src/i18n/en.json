@@ -1,0 +1,303 @@
+{
+  "app": {
+    "name": "Hesba",
+    "tagline": "Split trip expenses fairly, without the awkwardness"
+  },
+  "nav": {
+    "back": "Back",
+    "settings": "Settings",
+    "guide": "User guide",
+    "home": "Home"
+  },
+  "common": {
+    "close": "Close",
+    "undo": "Undo",
+    "comingSoon": "Coming soon",
+    "cancel": "Cancel"
+  },
+  "home": {
+    "title": "My groups",
+    "emptyTitle": "Start your first trip",
+    "emptyBody": "Create a group, add your friends and log every expense. Hesba works out each share and who pays whom.",
+    "newGroup": "New group",
+    "archived": "Archived"
+  },
+  "group": {
+    "total": "Total spent",
+    "perPerson": "Approx. per person",
+    "notFound": "Group not found",
+    "tabs": {
+      "expenses": "Expenses",
+      "balances": "Balances",
+      "settle": "Settle up"
+    },
+    "addExpense": "Add expense",
+    "members": "Members",
+    "report": "Report",
+    "placeholder": "Content will appear here soon.",
+    "edit": "Edit group"
+  },
+  "members": {
+    "title": "Members",
+    "add": "Add member",
+    "editTitle": "Edit member",
+    "name": "Name",
+    "phone": "Phone (optional)",
+    "phoneHint": "Without a country code, +965 is added automatically.",
+    "nameRequired": "Enter the member name",
+    "submitAdd": "Add",
+    "submitSave": "Save",
+    "edit": "Edit",
+    "leave": "Leave",
+    "rejoin": "Rejoin",
+    "delete": "Delete",
+    "left": "Left",
+    "empty": "No members yet. Add your friends to begin.",
+    "cancel": "Cancel",
+    "joinTitle": "When does {{name}} start?",
+    "joinBody": "This group already has expenses. Does {{name}} share from now on, or from the start of the trip?",
+    "affected": "Expenses affected: {{n}}",
+    "joinNow": "From now",
+    "joinNowHint": "Joins new expenses only; nothing earlier changes.",
+    "joinFromStart": "From the start",
+    "joinFromStartHint": "Added to earlier expenses recorded for everyone, and their shares are recalculated.",
+    "deleteTitle": "Delete {{name}} permanently?",
+    "deleteBody": "Permanent deletion is only allowed for a member with no expenses or transfers.",
+    "deleteConfirm": "Delete permanently",
+    "hasRecords": "{{name}} cannot be deleted because they have expenses or transfers. Better to let them leave: they keep all their balances and are left out of new expenses.",
+    "leaveInstead": "Leave instead of deleting",
+    "actionFailed": "Could not complete that. Please try again.",
+    "deleted": "Deleted",
+    "deletedName": "{{name}} (deleted)"
+  },
+  "report": {
+    "title": "Report",
+    "exportedOn": "Exported on",
+    "savePdf": "Save PDF",
+    "exportExcel": "Export Excel",
+    "pdfHint": "On iPhone: tap Save PDF, then share the page and choose Print or Save to Files.",
+    "expenses": "Expenses",
+    "balances": "Balances",
+    "transfers": "Suggested transfers",
+    "completed": "Completed settlements",
+    "date": "Date",
+    "description": "Description",
+    "category": "Category",
+    "payer": "Payer",
+    "amount": "Amount",
+    "participants": "Participants",
+    "everyone": "Everyone",
+    "total": "Total",
+    "member": "Member",
+    "net": "Net",
+    "from": "From",
+    "to": "To",
+    "none": "None",
+    "loading": "Loading…",
+    "exportFailed": "Could not export the file. Try again."
+  },
+  "guide": {
+    "title": "User guide",
+    "subtitle": "Everything you need, step by step",
+    "contents": "Contents"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Appearance",
+    "themes": {
+      "dark": "Dark",
+      "light": "Light",
+      "auto": "Auto"
+    },
+    "themeAutoHint": "Auto follows your device setting.",
+    "languages": {
+      "ar": "عربي",
+      "en": "English"
+    },
+    "sync": {
+      "title": "Sync and backup",
+      "notConfigured": "Google sync is not set up yet. Your data is stored on this device, and you can take a manual backup below.",
+      "intro": "Sign in with Google to sync your data across your devices through a private hidden folder in Drive. The app cannot see your other files.",
+      "signIn": "Sign in with Google",
+      "signInAgain": "Sign in again",
+      "signOut": "Sign out",
+      "syncNow": "Sync now",
+      "signInFailed": "Sign-in failed. Please try again.",
+      "lastSync": "Last sync: {{time}}",
+      "never": "Not synced yet",
+      "states": {
+        "idle": "Waiting to sync",
+        "syncing": "Syncing...",
+        "ok": "Synced",
+        "offline": "You are offline. Sync will resume when the internet is back.",
+        "needsLogin": "Your Google session ended. Sign in again; your data on this device is safe.",
+        "error": "Sync failed. Your data on this device is safe."
+      },
+      "badge": {
+        "idle": "Waiting to sync",
+        "syncing": "Syncing",
+        "ok": "Synced",
+        "offline": "Offline",
+        "needsLogin": "Sign-in needed",
+        "error": "Sync error",
+        "tapToSignIn": "Sign-in needed. Tap to sign in with Google"
+      },
+      "backup": {
+        "title": "Backup",
+        "hint": "Export saves all your data to a file. Import merges a file into your data and never deletes anything.",
+        "export": "Export full backup",
+        "import": "Import backup",
+        "exported": "Backup exported",
+        "exportFailed": "Could not export the backup",
+        "imported": "Backup merged ({{count}} records)",
+        "invalid": "This file is not a valid Hesba backup",
+        "importFailed": "Could not import the backup"
+      }
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "goHome": "Back to home"
+  },
+  "routeError": {
+    "title": "Something went wrong",
+    "body": "Your data on this device is safe. Go back to your groups and try again.",
+    "back": "Back to groups"
+  },
+  "groupForm": {
+    "titleNew": "New group",
+    "titleEdit": "Edit group",
+    "name": "Group name",
+    "namePlaceholder": "e.g. Chalet trip",
+    "nameRequired": "Enter a group name",
+    "icon": "Icon",
+    "color": "Color",
+    "currency": "Currency",
+    "currencyHint": "Chosen once; it cannot change after the first expense.",
+    "currencyLocked": "The currency is locked because this group has expenses.",
+    "create": "Create",
+    "save": "Save",
+    "archive": "Archive group",
+    "unarchive": "Unarchive",
+    "archiveHint": "The group stays saved and moves to the Archived section."
+  },
+  "groups": {
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members"
+  },
+  "expenses": {
+    "empty": "No expenses yet. Tap + to add the first one.",
+    "addTitle": "Add expense",
+    "editTitle": "Edit expense",
+    "amount": "Amount",
+    "backspace": "Delete digit",
+    "payer": "Who paid?",
+    "description": "Description",
+    "descriptionPlaceholder": "e.g. Restaurant lunch",
+    "category": "Category",
+    "participants": "Participants",
+    "preview": "Each person's share",
+    "date": "Date and time",
+    "save": "Save",
+    "delete": "Delete expense",
+    "deleted": "Expense deleted",
+    "saveFailed": "Could not complete the action. Try again.",
+    "noMembers": "Add at least one member to the group before recording expenses.",
+    "paidBy": "Paid by {{name}}",
+    "participantCount_one": "1 participant",
+    "participantCount_other": "{{count}} participants",
+    "errors": {
+      "amount": "Enter a valid amount above zero",
+      "participants": "Pick at least one participant"
+    },
+    "categories": {
+      "food": "Food",
+      "lodging": "Lodging",
+      "transport": "Transport",
+      "fuel": "Fuel",
+      "groceries": "Groceries",
+      "activities": "Activities",
+      "other": "Other"
+    }
+  },
+  "balances": {
+    "empty": "No members yet. Add your friends to see balances.",
+    "paid": "Paid",
+    "share": "Share",
+    "owed": "is owed",
+    "owes": "owes",
+    "settled": "settled",
+    "whatsapp": "WhatsApp",
+    "whatsappTo": "Send {{name}}'s summary on WhatsApp",
+    "shareSummary": "Share summary"
+  },
+  "settle": {
+    "suggested": "Suggested transfers",
+    "allSettled": "Everyone is settled, no transfers needed 🎉",
+    "transferLine": "{{from}} → {{to}}",
+    "done": "Mark as done",
+    "record": "Record a transfer",
+    "recordTitle": "Record a transfer",
+    "recordSave": "Save",
+    "from": "From",
+    "to": "To",
+    "amount": "Amount",
+    "note": "Note (optional)",
+    "completed": "Completed transfers",
+    "noneCompleted": "No transfers recorded yet.",
+    "delete": "Delete",
+    "deleted": "Transfer deleted",
+    "failed": "Could not complete the action. Try again.",
+    "excessWarning": "This is more than what is owed (limit {{limit}}).",
+    "excessConfirm": "Press Save again to confirm.",
+    "errors": {
+      "amount": "Enter a valid amount above zero",
+      "sameMember": "Pick two different members"
+    },
+    "amountEcho": "Amount entered: {{amount}}"
+  },
+  "lock": {
+    "title": "Hesba is locked",
+    "entered": "{{count}} digits entered",
+    "unlock": "Unlock",
+    "wrong": "Wrong PIN",
+    "delayed": "Too many wrong tries. Try again in {{seconds}} seconds.",
+    "forgot": "Forgot PIN?",
+    "backToPin": "Back",
+    "resetGoogle": "Sign in with Google on this device to remove the PIN. Your data will not change.",
+    "signInReset": "Sign in with Google and remove PIN",
+    "googleFailed": "Sign-in failed. Please try again.",
+    "wipeWarning": "Warning: without Google sync the PIN can only be removed by permanently deleting all Hesba data on this device (groups, expenses and transfers). If you have no backup or data in Drive, you will not be able to get it back.",
+    "wipeContinue": "I understand, continue",
+    "wipeWord": "DELETE",
+    "wipeType": "To confirm, type the word: {{word}}",
+    "wipeConfirm": "Delete all data and remove PIN",
+    "wipeFailed": "Could not delete the data. Please try again."
+  },
+  "pin": {
+    "title": "PIN lock",
+    "on": "Lock is on: the PIN is asked when the app opens and after 2 minutes in the background.",
+    "off": "Off. Require a PIN to open the app on this device.",
+    "set": "Set a PIN",
+    "change": "Change PIN",
+    "remove": "Remove PIN",
+    "lockNow": "Lock now",
+    "note": "The PIN is a screen lock on this device, not encryption of the data.",
+    "setTitle": "Set a PIN",
+    "changeTitle": "Change PIN",
+    "removeTitle": "Remove PIN",
+    "current": "Current PIN",
+    "new": "New PIN",
+    "again": "Repeat the new PIN",
+    "rule": "4 to 6 digits.",
+    "save": "Save",
+    "invalid": "The PIN must be 4 to 6 digits",
+    "mismatch": "The two PINs do not match",
+    "wrongCurrent": "The current PIN is wrong",
+    "failed": "Could not save. Please try again.",
+    "setDone": "PIN set",
+    "changeDone": "PIN changed",
+    "removeDone": "PIN removed"
+  }
+}

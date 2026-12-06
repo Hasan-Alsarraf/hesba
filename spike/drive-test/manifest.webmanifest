@@ -1,0 +1,9 @@
+{
+  "name": "Hesba Drive Spike",
+  "short_name": "Spike",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#17110f",
+  "theme_color": "#ff5e7a"
+}

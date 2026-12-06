@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router';
+import { listGroups, listMembers } from '../../data/repo';
+import type { Group } from '../../core/types';
+import { Card } from '../components/Card';
+import { Fab } from '../components/Fab';
+import { ChevronIcon, LogoMark, PlusIcon } from '../components/icons';
+import { StaggerItem, StaggerList } from '../components/StaggerList';
+import { PageHeader } from '../pages/PageHeader';
+import { useLive } from '../useLive';
+import { GroupForm } from './GroupForm';
+import { groupGradient } from './groupOptions';
+
+export function GroupsPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const groups = useLive(() => listGroups(), []);
+  const counts = useLive(async () => {
+    const all = await listGroups();
+    const entries = await Promise.all(all.map(async (g) => [g.id, (await listMembers(g.id)).length] as const));
+    return new Map(entries);
+  }, []);
+  const [creating, setCreating] = useState(false);
+  const active = groups?.filter((g) => !g.archivedAt) ?? [];
+  const archived = groups?.filter((g) => g.archivedAt) ?? [];
+
+  return (
+    <>
+      <PageHeader title={t('home.title')} subtitle={t('app.tagline')} />
+
+      {groups && groups.length === 0 && (
+        <Card tone="sunset" className="relative overflow-hidden p-6">
+          <div aria-hidden="true" className="absolute -end-10 -top-10 size-44 rounded-full bg-white/20 blur-2xl" />
+          <div className="relative">
+            <span className="inline-block rounded-[15px] shadow-lg ring-2 ring-white/45">
+              <LogoMark size={52} />
+            </span>
+            <h2 className="mt-4 text-2xl font-bold">{t('home.emptyTitle')}</h2>
+            <p className="mt-2 max-w-sm text-[0.95rem] leading-relaxed opacity-85">{t('home.emptyBody')}</p>
+            <button type="button" onClick={() => setCreating(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-on-accent px-5 py-3 font-semibold text-[#ffe3d6] transition-transform active:scale-95">
+              <PlusIcon size={18} /> {t('home.newGroup')}
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {active.length > 0 && <GroupList groups={active} counts={counts} />}
+      {archived.length > 0 && (
+        <section className="mt-8" aria-label={t('home.archived')}>
+          <h2 className="mb-3 text-sm font-semibold text-muted">{t('home.archived')}</h2>
+          <GroupList groups={archived} counts={counts} dimmed />
+        </section>
+      )}
+
+      <Fab label={t('home.newGroup')} onClick={() => setCreating(true)} />
+      <GroupForm open={creating} onClose={() => setCreating(false)}
+        onCreated={(g) => void navigate(`/g/${g.id}/expenses`)} />
+    </>
+  );
+}
+
+function GroupList({ groups, counts, dimmed = false }: { groups: Group[]; counts: Map<string, number> | undefined; dimmed?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <StaggerList className={`grid gap-3 ${dimmed ? 'opacity-60' : ''}`}>
+      {groups.map((g) => (
+        <StaggerItem key={g.id}>
+          <Link to={`/g/${g.id}/expenses`} className="block rounded-3xl">
+            <Card interactive tone="sunset" className="flex items-center gap-4"
+              style={{ background: groupGradient(g.color) }}>
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/30 text-2xl" aria-hidden="true">{g.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-lg font-bold">{g.name}</span>
+                <span className="block text-sm opacity-80">
+                  {g.currency}{counts?.has(g.id) ? ` · ${t('groups.memberCount', { count: counts.get(g.id) })}` : ''}
+                </span>
+              </span>
+              <ChevronIcon size={18} />
+            </Card>
+          </Link>
+        </StaggerItem>
+      ))}
+    </StaggerList>
+  );
+}

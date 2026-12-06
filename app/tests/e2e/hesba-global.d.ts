@@ -1,0 +1,13 @@
+export {};
+
+declare global {
+  interface Window {
+    /** Dev-only hook exposed by src/main.tsx for seeding and inspecting data. */
+    __hesba: {
+      repo: typeof import('../../src/data/repo').repo;
+      listMembers: typeof import('../../src/data/repo').listMembers;
+      listExpenses: typeof import('../../src/data/repo').listExpenses;
+      listSettlements: typeof import('../../src/data/repo').listSettlements;
+    };
+  }
+}
