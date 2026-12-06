@@ -69,3 +69,44 @@ test('record-transfer dialog shows a deleted party that is suggested, and record
   const saved = await page.evaluate(async (gid) => (await window.__hesba.listSettlements(gid)).map((r) => [r.fromId, r.toId, r.amountMinor]), s.groupId);
   expect(saved).toEqual([[s.x, s.p, 4000]]);
 });
+
+test('editing only the description of an expense with a deleted participant keeps participants and shares', async ({ page }) => {
+  const s = await seedDeleted(page);
+  const before = await page.evaluate(async (gid) => await window.__hesba.listExpenses(gid), s.groupId);
+  await page.evaluate((id) => { location.hash = `#/g/${id}/expenses`; }, s.groupId);
+  const rows = page.getByTestId('expense-row');
+  await expect(rows).toHaveCount(2);
+  // The deleted payer is named (with the marker) in the list.
+  await expect(rows.filter({ hasText: 'قهوة' })).toContainText('سامي (محذوف)');
+
+  await rows.filter({ hasNotText: 'قهوة' }).click();
+  const sheet = page.getByRole('dialog', { name: 'تعديل المصروف' });
+  await expect(sheet.getByTestId('share-row')).toHaveCount(2);
+  await expect(sheet.getByRole('checkbox', { name: /سامي \(محذوف\)/ })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByLabel('الوصف').fill('عشاء');
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(rows.filter({ hasText: 'عشاء' })).toHaveCount(1);
+
+  const after = await page.evaluate(async (gid) => await window.__hesba.listExpenses(gid), s.groupId);
+  const was = before.find((e) => e.id === s.e1)!;
+  const now = after.find((e) => e.id === s.e1)!;
+  expect(now.description).toBe('عشاء');
+  expect(now.participantIds).toEqual(was.participantIds);
+  expect(now.payerId).toBe(s.p);
+  expect([now.amountMinor, now.seq]).toEqual([was.amountMinor, was.seq]);
+
+  // The deleted payer of the other expense stays selected (and labeled) when it is opened.
+  await rows.filter({ hasText: 'قهوة' }).click();
+  await expect(sheet.getByRole('radio', { name: 'سامي (محذوف)' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  const coffee = (await page.evaluate(async (gid) => await window.__hesba.listExpenses(gid), s.groupId)).find((e) => e.id === s.e2)!;
+  expect([coffee.payerId, coffee.participantIds]).toEqual([s.x, [s.p, s.x]]);
+
+  // A new expense never offers the deleted member.
+  await page.getByRole('button', { name: 'إضافة مصروف' }).click();
+  const add = page.getByRole('dialog', { name: 'إضافة مصروف' });
+  await expect(add.getByRole('checkbox')).toHaveCount(1);
+  await expect(add.getByRole('radio', { name: /سامي/ })).toHaveCount(0);
+});

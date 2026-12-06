@@ -101,7 +101,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.25, ease: EASE_OUT }}>
           {tab === 'expenses' && group && data && expenses
-            ? <ExpensesTab group={group} members={data.members} expenses={expenses} onOpen={(expense) => setSheet({ open: true, expense })} />
+            ? <ExpensesTab group={group} members={data.allMembers} expenses={expenses} onOpen={(expense) => setSheet({ open: true, expense })} />
             : tab === 'balances' && group && data && finance
               ? <BalancesTab group={group} members={data.members} finance={finance} />
               : tab === 'settle' && group && data && finance
@@ -114,7 +114,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
       <Fab label={t('group.addExpense')} onClick={() => setSheet({ open: true })} />
       {group && data && (
         <ExpenseSheet open={sheet.open} onClose={() => setSheet((s) => ({ ...s, open: false }))} group={group}
-          members={data.members} allExpenses={data.all} expense={sheet.expense} />
+          members={data.allMembers} allExpenses={data.all} expense={sheet.expense} />
       )}
     </>
   );

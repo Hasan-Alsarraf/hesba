@@ -207,13 +207,17 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
           throw new RepoError('INVALID_EXPENSE', 'amountMinor must be a positive safe integer');
         }
         if (input.participantIds.length === 0) throw new RepoError('INVALID_EXPENSE', 'participants required');
-        const members = (await db.members.where('groupId').equals(input.groupId).toArray()).filter((m) => !m.deleted);
-        const ids = new Set(members.map((m) => m.id));
+        const { id, ...rest } = input;
+        const prev = id !== undefined ? await db.expenses.get(id) : undefined;
+        const members = await db.members.where('groupId').equals(input.groupId).toArray();
+        // On an edit, people already on the stored expense stay allowed even if deleted since (e.g. a
+        // synced delete): dropping them would silently re-split an earlier expense. Newly added
+        // people must be live members.
+        const kept = new Set(prev && prev.groupId === input.groupId ? [prev.payerId, ...prev.participantIds] : []);
+        const ids = new Set(members.filter((m) => !m.deleted || kept.has(m.id)).map((m) => m.id));
         if (!ids.has(input.payerId) || !input.participantIds.every((p) => ids.has(p))) {
           throw new RepoError('INVALID_EXPENSE', 'payer/participants must be members of the group');
         }
-        const { id, ...rest } = input;
-        const prev = id !== undefined ? await db.expenses.get(id) : undefined;
         if (prev) {
           const next = touch(prev, { ...prev, ...rest, seq: prev.seq });
           await db.expenses.put(next);

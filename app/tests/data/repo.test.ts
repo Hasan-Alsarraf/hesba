@@ -186,6 +186,29 @@ describe('expenses', () => {
     ];
     for (const b of bad) await expect(repo.saveExpense(b)).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
   });
+  it('editing an expense keeps a participant/payer deleted since (synced delete), but never adds a deleted member', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const c = await repo.addMember(g.id, { name: 'C' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, b.id, [a.id, b.id], { amountMinor: 1001 }));
+    // Another device deleted B and C (a synced tombstone); this device still has the expense.
+    await db.members.update(b.id, { deleted: true });
+    await db.members.update(c.id, { deleted: true });
+
+    const edited = await repo.saveExpense({ ...exp(g.id, b.id, [a.id, b.id], { amountMinor: 1001 }), id: e.id, description: 'renamed' });
+    expect(edited.description).toBe('renamed');
+    expect(edited.payerId).toBe(b.id);
+    expect(edited.participantIds).toEqual([a.id, b.id]);
+    expect(edited.seq).toBe(e.seq);
+
+    // Adding a deleted member who was not on the expense is refused, on edit and on a new expense.
+    await expect(repo.saveExpense({ ...exp(g.id, b.id, [a.id, b.id, c.id]), id: e.id }))
+      .rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    await expect(repo.saveExpense({ ...exp(g.id, c.id, [a.id]), id: e.id })).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    await expect(repo.saveExpense(exp(g.id, a.id, [a.id, b.id]))).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    await expect(repo.saveExpense(exp(g.id, b.id, [a.id]))).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+  });
 });
 
 describe('settlements', () => {

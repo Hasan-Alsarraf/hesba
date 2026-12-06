@@ -9,6 +9,7 @@ import { emojiOf } from './categories';
 
 interface ExpensesTabProps {
   group: Group;
+  /** Every member, deleted ones included (an expense may still reference one; shown with a marker). */
   members: Member[];
   /** Non-deleted expenses. */
   expenses: Expense[];
@@ -21,7 +22,7 @@ export function ExpensesTab({ group, members, expenses, onOpen }: ExpensesTabPro
   const lang: Lang = i18n.language === 'en' ? 'en' : 'ar';
   if (expenses.length === 0) return <Placeholder text={t('expenses.empty')} />;
 
-  const names = new Map(members.map((m) => [m.id, m.name]));
+  const names = new Map(members.map((m) => [m.id, m.deleted ? t('members.deletedName', { name: m.name }) : m.name]));
   const sorted = [...expenses].sort((a, b) => b.occurredAt - a.occurredAt || b.seq - a.seq);
   const days: { key: string; at: number; items: Expense[] }[] = [];
   for (const e of sorted) {

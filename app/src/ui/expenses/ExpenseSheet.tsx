@@ -24,7 +24,11 @@ interface ExpenseSheetProps {
   open: boolean;
   onClose: () => void;
   group: Group;
-  /** Every non-deleted member of the group (left ones included), by join order. */
+  /**
+   * Every member of the group, deleted ones included, by join order. Deleted members are never
+   * offered for a new expense; on an edit those already on the expense stay (labeled) so saving
+   * does not silently re-split it.
+   */
   members: Member[];
   /** All expenses including soft-deleted ones (the next seq must skip them too). */
   allExpenses: Expense[];
@@ -62,10 +66,11 @@ export function ExpenseSheet({ open, onClose, group, members, allExpenses, expen
     });
   };
 
+  const empty = expense ? members.length === 0 : !members.some((m) => !m.deleted);
   return (
     <Sheet open={open} onClose={onClose} title={expense ? t('expenses.editTitle') : t('expenses.addTitle')}
-      footer={<button type="submit" form={FORM_ID} className={primaryButtonClass} disabled={members.length === 0}>{t('expenses.save')}</button>}>
-      {members.length === 0 ? (
+      footer={<button type="submit" form={FORM_ID} className={primaryButtonClass} disabled={empty}>{t('expenses.save')}</button>}>
+      {empty ? (
         <p className="py-6 text-center text-sm leading-relaxed text-muted">{t('expenses.noMembers')}</p>
       ) : (
         <ExpenseFields key={expense?.id ?? 'new'} group={group} members={members} allExpenses={allExpenses}
@@ -104,6 +109,12 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const [amountShake, shakeAmount] = useShake<HTMLDivElement>();
   const [partsShake, shakeParts] = useShake<HTMLDivElement>();
 
+  const label = (m: Member) => (m.deleted ? t('members.deletedName', { name: m.name }) : m.name);
+  // Deleted members already on the stored expense (payer or participant): kept, never newly offered.
+  const kept = new Set(expense ? [expense.payerId, ...expense.participantIds] : []);
+  const pickable = members.filter((m) => !m.deleted || kept.has(m.id));
+  const keptDeleted = (ids: Iterable<Id>) => [...ids].filter((id) => members.some((m) => m.deleted && m.id === id));
+
   const payerOptions = activeMembers(members, now);
   const payerList = expense && !payerOptions.some((m) => m.id === expense.payerId)
     ? [...payerOptions, ...members.filter((m) => m.id === expense.payerId)]
@@ -112,11 +123,12 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
     if (expense) return expense.payerId;
     const last = allExpenses.filter((e) => !e.deleted).reduce<Expense | undefined>((m, e) => (!m || e.seq > m.seq ? e : m), undefined);
     if (last && payerOptions.some((m) => m.id === last.payerId)) return last.payerId;
-    return (payerOptions[0] ?? members[0]).id;
+    return (payerOptions[0] ?? members.find((m) => !m.deleted) ?? members[0]).id;
   });
 
   const amountMinor = parseAmount(amountText, currency);
-  const memberOrder = members.map((m) => m.id);
+  // All members (deleted included) by join order: the same order the balances use.
+  const memberOrder = [...members].sort((a, b) => a.joinOrder - b.joinOrder).map((m) => m.id);
   const seq = expense?.seq ?? allExpenses.reduce((m, e) => Math.max(m, e.seq), -1) + 1;
   const shares = amountMinor !== null && selected.size > 0
     ? splitExpense({ amountMinor, seq, participantIds: memberOrder.filter((id) => selected.has(id)) }, memberOrder)
@@ -158,7 +170,8 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
       description: description.trim(),
       category,
       occurredAt,
-      forAll: sameSet(selected, defaultParticipants(members, occurredAt)),
+      // A deleted participant kept on an edit does not make it "not for everyone".
+      forAll: sameSet(selected, [...defaultParticipants(members, occurredAt), ...keptDeleted(selected)]),
       participantIds: memberOrder.filter((id) => selected.has(id)),
     }).finally(() => setSaving(false));
   };
@@ -184,7 +197,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
               <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => setPayerId(m.id)}
                 className={`flex w-16 shrink-0 flex-col items-center gap-1 rounded-2xl border px-1 py-2 transition-colors ${on ? 'border-accent bg-accent/10' : 'border-transparent'}`}>
                 <Avatar name={m.name} size="md" muted={m.leftAt !== undefined} />
-                <span className={`w-full truncate text-center text-xs ${on ? 'font-semibold text-ink' : 'text-muted'}`}>{m.name}</span>
+                <span className={`w-full truncate text-center text-xs ${on ? 'font-semibold text-ink' : 'text-muted'}`}>{label(m)}</span>
               </button>
             );
           })}
@@ -215,7 +228,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
       <section>
         <h3 className={sectionTitle}>{t('expenses.participants')}</h3>
         <div ref={partsShake}>
-          <ParticipantPicker members={members} selected={selected} onToggle={toggle} />
+          <ParticipantPicker members={pickable} selected={selected} onToggle={toggle} />
         </div>
         {errors.participants && <p role="alert" className="mt-2 text-sm text-neg">{errors.participants}</p>}
       </section>
@@ -227,7 +240,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
             {members.filter((m) => shares.has(m.id)).map((m) => (
               <li key={m.id} data-testid="share-row" className="flex items-center gap-2 text-sm">
                 <Avatar name={m.name} size="sm" />
-                <span className="flex-1 truncate">{m.name}</span>
+                <span className="flex-1 truncate">{label(m)}</span>
                 <span className="tabular font-semibold">{money(shares.get(m.id)!)}</span>
               </li>
             ))}
