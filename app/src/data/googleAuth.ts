@@ -1,0 +1,105 @@
+import { getSetting, setSetting } from './repo';
+import { createStore, RemoteError, type Subscribable } from './sync';
+
+export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const GSI_URL = 'https://accounts.google.com/gsi/client';
+const TOKEN_KEY = 'hesba.gtoken';
+const SIGNED_IN_KEY = 'googleSignedIn';
+
+export const isGoogleConfigured = (): boolean => Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+const clientId = (): string => import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+
+interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string }
+interface TokenClient { requestAccessToken(o?: { prompt?: string }): void }
+interface GoogleOAuth2 {
+  initTokenClient(c: {
+    client_id: string; scope: string;
+    callback: (r: TokenResponse) => void;
+    error_callback: (e: { type?: string }) => void;
+  }): TokenClient;
+  revoke(token: string, done?: () => void): void;
+}
+const oauth2 = (): GoogleOAuth2 | undefined =>
+  (window as unknown as { google?: { accounts?: { oauth2?: GoogleOAuth2 } } }).google?.accounts?.oauth2;
+
+interface StoredToken { token: string; exp: number }
+let memory: StoredToken | null = null;
+
+function loadStored(): StoredToken | null {
+  if (memory) return memory;
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null');
+    const t = raw as Partial<StoredToken> | null;
+    if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
+  } catch { /* sessionStorage unavailable or corrupt: treat as signed out */ }
+  return memory;
+}
+
+function saveToken(t: StoredToken | null): void {
+  memory = t;
+  try {
+    if (t) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(t));
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch { /* in-memory copy is enough */ }
+}
+
+/** True once the user chose Google sync on this device (survives token expiry). */
+const signedIn = createStore<boolean>(false);
+export const signedIn$: Subscribable<boolean> = signedIn;
+export async function loadSignedIn(): Promise<boolean> {
+  const v = (await getSetting<boolean>(SIGNED_IN_KEY)) === true;
+  signedIn.set(v);
+  return v;
+}
+
+/** Resolves with a valid access token, or rejects with RemoteError(401). Never opens a window. */
+export async function getToken(): Promise<string> {
+  const t = loadStored();
+  if (!t || t.exp - 60_000 <= Date.now()) throw new RemoteError(401, 'Google sign-in required');
+  return t.token;
+}
+
+let gsi: Promise<void> | null = null;
+function loadGsi(): Promise<void> {
+  if (oauth2()) return Promise.resolve();
+  gsi ??= new Promise<void>((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = GSI_URL;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { gsi = null; s.remove(); reject(new TypeError('Failed to load Google sign-in')); };
+    document.head.appendChild(s);
+  });
+  return gsi;
+}
+
+/**
+ * Opens Google's consent/sign-in popup and stores the access token. Must run from a user gesture
+ * (a tap), otherwise the popup is blocked. Also reused by the PIN reset flow.
+ */
+export async function signIn(): Promise<void> {
+  if (!isGoogleConfigured()) throw new Error('Google client ID is not configured');
+  await loadGsi();
+  const api = oauth2();
+  if (!api) throw new TypeError('Google sign-in unavailable');
+  const res = await new Promise<TokenResponse>((resolve, reject) => {
+    api.initTokenClient({
+      client_id: clientId(),
+      scope: GOOGLE_SCOPE,
+      callback: resolve,
+      error_callback: (e) => reject(new Error(e.type ?? 'popup_failed')),
+    }).requestAccessToken();
+  });
+  if (res.error || !res.access_token) throw new Error(res.error ?? 'no_token');
+  saveToken({ token: res.access_token, exp: Date.now() + Number(res.expires_in ?? 3600) * 1000 });
+  await setSetting(SIGNED_IN_KEY, true);
+  signedIn.set(true);
+}
+
+export async function signOut(): Promise<void> {
+  const t = loadStored();
+  saveToken(null);
+  if (t) oauth2()?.revoke(t.token);
+  await setSetting(SIGNED_IN_KEY, false);
+  signedIn.set(false);
+}

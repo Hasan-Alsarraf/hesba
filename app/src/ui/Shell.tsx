@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useOutlet } from 'react-router';
 import { BackIcon, GuideIcon, LogoMark, SettingsIcon } from './components/icons';
 import { pageVariants } from './components/motion';
+import { SyncBadge } from './components/SyncBadge';
 import { pageKey } from './pageKey';
 
 function IconLink({ to, label, children, active }: { to: string; label: string; children: React.ReactNode; active: boolean }) {
@@ -36,6 +37,7 @@ function TopBar() {
           <span className="text-xl font-bold tracking-tight text-sunset">{t('app.name')}</span>
         </Link>
         <nav className="ms-auto flex items-center gap-2">
+          <SyncBadge />
           <IconLink to="/guide" label={t('nav.guide')} active={pathname === '/guide'}><GuideIcon size={20} /></IconLink>
           <IconLink to="/settings" label={t('nav.settings')} active={pathname === '/settings'}><SettingsIcon size={20} /></IconLink>
         </nav>

@@ -111,6 +111,45 @@
     "languages": {
       "ar": "عربي",
       "en": "English"
+    },
+    "sync": {
+      "title": "Sync and backup",
+      "notConfigured": "Google sync is not set up yet. Your data is stored on this device, and you can take a manual backup below.",
+      "intro": "Sign in with Google to sync your data across your devices through a private hidden folder in Drive. The app cannot see your other files.",
+      "signIn": "Sign in with Google",
+      "signInAgain": "Sign in again",
+      "signOut": "Sign out",
+      "syncNow": "Sync now",
+      "signInFailed": "Sign-in failed. Please try again.",
+      "lastSync": "Last sync: {{time}}",
+      "never": "Not synced yet",
+      "states": {
+        "idle": "Waiting to sync",
+        "syncing": "Syncing...",
+        "ok": "Synced",
+        "offline": "You are offline. Sync will resume when the internet is back.",
+        "needsLogin": "Your Google session ended. Sign in again; your data on this device is safe.",
+        "error": "Sync failed. Your data on this device is safe."
+      },
+      "badge": {
+        "idle": "Waiting to sync",
+        "syncing": "Syncing",
+        "ok": "Synced",
+        "offline": "Offline",
+        "needsLogin": "Sign-in needed",
+        "error": "Sync error"
+      },
+      "backup": {
+        "title": "Backup",
+        "hint": "Export saves all your data to a file. Import merges a file into your data and never deletes anything.",
+        "export": "Export full backup",
+        "import": "Import backup",
+        "exported": "Backup exported",
+        "exportFailed": "Could not export the backup",
+        "imported": "Backup merged ({{count}} records)",
+        "invalid": "This file is not a valid Hesba backup",
+        "importFailed": "Could not import the backup"
+      }
     }
   },
   "notFound": {

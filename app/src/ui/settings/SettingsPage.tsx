@@ -4,6 +4,7 @@ import { StaggerItem, StaggerList } from '../components/StaggerList';
 import { Tabs } from '../components/Tabs';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
+import { SyncSection } from './SyncSection';
 import { useSettings } from './useSettings';
 
 const LANGS: readonly Language[] = ['ar', 'en'];
@@ -32,6 +33,9 @@ export function SettingsPage() {
               onChange={(v) => void setTheme(v)} />
             <p className="mt-3 text-xs text-muted">{t('settings.themeAutoHint')}</p>
           </Card>
+        </StaggerItem>
+        <StaggerItem>
+          <SyncSection />
         </StaggerItem>
       </StaggerList>
     </>

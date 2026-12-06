@@ -4,12 +4,15 @@ import './i18n'
 import './ui/theme.css'
 import App from './ui/App'
 import { listExpenses, listGroups, listMembers, listSettlements, repo } from './data/repo'
+import { startSync } from './data/syncService'
 import { loadSettings } from './ui/settings/settingsStore'
 
 loadSettings().catch((err: unknown) => {
   // IndexedDB unavailable: keep the boot/default settings (already applied) and carry on.
   console.error('Failed to load settings', err)
 })
+
+startSync()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

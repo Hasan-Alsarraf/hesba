@@ -10,8 +10,8 @@ export class HesbaDB extends Dexie {
   settlements!: Table<Settlement, string>;
   settings!: Table<SettingRow, string>;
 
-  constructor() {
-    super('hesba');
+  constructor(name = 'hesba') {
+    super(name);
     this.version(1).stores({
       groups: 'id',
       members: 'id, groupId',
@@ -22,7 +22,12 @@ export class HesbaDB extends Dexie {
   }
 }
 
-export const db = new HesbaDB();
+/** Opens a Hesba database by name (tests use several independent ones). */
+export function openDb(name = 'hesba'): HesbaDB {
+  return new HesbaDB(name);
+}
+
+export const db = openDb();
 
 /** Fired (as 'hesba:changed') after every successful data write; sync listens to it. */
 export const changeBus = new EventTarget();
