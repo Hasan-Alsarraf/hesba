@@ -118,5 +118,44 @@
     "memberCount_few": "{{count}} أفراد",
     "memberCount_many": "{{count}} فرداً",
     "memberCount_other": "{{count}} فرد"
+  },
+  "expenses": {
+    "empty": "لا مصاريف بعد. اضغط + لتسجيل أول مصروف.",
+    "addTitle": "إضافة مصروف",
+    "editTitle": "تعديل المصروف",
+    "amount": "المبلغ",
+    "backspace": "مسح رقم",
+    "payer": "من دفع؟",
+    "description": "الوصف",
+    "descriptionPlaceholder": "مثال: غداء المطعم",
+    "category": "التصنيف",
+    "participants": "المشاركون",
+    "preview": "نصيب كل واحد",
+    "date": "التاريخ والوقت",
+    "save": "حفظ",
+    "delete": "حذف المصروف",
+    "deleted": "تم حذف المصروف",
+    "saveFailed": "تعذّر تنفيذ العملية. حاول مرة أخرى.",
+    "noMembers": "أضف فرداً واحداً على الأقل إلى المجموعة قبل تسجيل المصاريف.",
+    "paidBy": "دفع {{name}}",
+    "participantCount_zero": "بلا مشاركين",
+    "participantCount_one": "مشارك واحد",
+    "participantCount_two": "مشاركان",
+    "participantCount_few": "{{count}} مشاركين",
+    "participantCount_many": "{{count}} مشاركاً",
+    "participantCount_other": "{{count}} مشارك",
+    "errors": {
+      "amount": "اكتب مبلغاً صحيحاً أكبر من صفر",
+      "participants": "اختر مشاركاً واحداً على الأقل"
+    },
+    "categories": {
+      "food": "الطعام",
+      "lodging": "السكن",
+      "transport": "المواصلات",
+      "fuel": "الوقود",
+      "groceries": "التموين",
+      "activities": "الأنشطة",
+      "other": "أخرى"
+    }
   }
 }

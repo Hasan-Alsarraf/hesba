@@ -114,5 +114,40 @@
   "groups": {
     "memberCount_one": "{{count}} member",
     "memberCount_other": "{{count}} members"
+  },
+  "expenses": {
+    "empty": "No expenses yet. Tap + to add the first one.",
+    "addTitle": "Add expense",
+    "editTitle": "Edit expense",
+    "amount": "Amount",
+    "backspace": "Delete digit",
+    "payer": "Who paid?",
+    "description": "Description",
+    "descriptionPlaceholder": "e.g. Restaurant lunch",
+    "category": "Category",
+    "participants": "Participants",
+    "preview": "Each person's share",
+    "date": "Date and time",
+    "save": "Save",
+    "delete": "Delete expense",
+    "deleted": "Expense deleted",
+    "saveFailed": "Could not complete the action. Try again.",
+    "noMembers": "Add at least one member to the group before recording expenses.",
+    "paidBy": "Paid by {{name}}",
+    "participantCount_one": "1 participant",
+    "participantCount_other": "{{count}} participants",
+    "errors": {
+      "amount": "Enter a valid amount above zero",
+      "participants": "Pick at least one participant"
+    },
+    "categories": {
+      "food": "Food",
+      "lodging": "Lodging",
+      "transport": "Transport",
+      "fuel": "Fuel",
+      "groceries": "Groceries",
+      "activities": "Activities",
+      "other": "Other"
+    }
   }
 }

@@ -2,13 +2,17 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { getGroup, isCurrencyLocked } from '../../data/repo';
+import { activeMembers } from '../../core/membership';
+import { formatAmount } from '../../core/money';
+import type { Expense } from '../../core/types';
+import { getGroup, isCurrencyLocked, listExpenses, listMembers } from '../../data/repo';
 import { Card } from '../components/Card';
 import { Fab } from '../components/Fab';
 import { ReportIcon, UsersIcon } from '../components/icons';
 import { EASE_OUT } from '../components/motion';
-import { Sheet } from '../components/Sheet';
 import { Tabs } from '../components/Tabs';
+import { ExpenseSheet } from '../expenses/ExpenseSheet';
+import { ExpensesTab } from '../expenses/ExpensesTab';
 import { GroupForm } from '../groups/GroupForm';
 import { useLive } from '../useLive';
 import { Placeholder } from './PageHeader';
@@ -17,7 +21,7 @@ export type GroupTab = 'expenses' | 'balances' | 'settle';
 const TABS: readonly GroupTab[] = ['expenses', 'balances', 'settle'];
 
 export function GroupPage({ tab }: { tab: GroupTab }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const group = useLive(async () => {
@@ -25,10 +29,24 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
     return g && !g.deleted ? g : null;
   }, [id]);
   const hasExpenses = useLive(async () => await isCurrencyLocked(id), [id]) ?? false;
-  const [adding, setAdding] = useState(false);
+  const data = useLive(async () => {
+    const members = await listMembers(id);
+    return {
+      members,
+      all: await listExpenses(id, { includeDeleted: true }),
+      headcount: activeMembers(members, Date.now()).length,
+    };
+  }, [id]);
+  const [sheet, setSheet] = useState<{ open: boolean; expense?: Expense }>({ open: false });
   const [editing, setEditing] = useState(false);
 
   if (group === null) return <Placeholder text={t('group.notFound')} />;
+
+  const lang = i18n.language === 'en' ? 'en' : 'ar';
+  const expenses = data?.all.filter((e) => !e.deleted);
+  const total = expenses?.reduce((sum, e) => sum + e.amountMinor, 0);
+  const headcount = data?.headcount ?? 0;
+  const money = (minor: number | undefined) => (group && minor !== undefined ? formatAmount(minor, group.currency, lang) : '—');
 
   return (
     <>
@@ -47,11 +65,13 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
         <dl className="relative mt-5 grid grid-cols-2 gap-4">
           <div>
             <dt className="text-xs font-medium opacity-75">{t('group.total')}</dt>
-            <dd className="tabular mt-0.5 text-2xl font-bold">—</dd>
+            <dd data-testid="group-total" className="tabular mt-0.5 text-2xl font-bold">{money(total)}</dd>
           </div>
           <div>
             <dt className="text-xs font-medium opacity-75">{t('group.perPerson')}</dt>
-            <dd className="tabular mt-0.5 text-2xl font-bold">—</dd>
+            <dd data-testid="group-per-person" className="tabular mt-0.5 text-2xl font-bold">
+              {total !== undefined && headcount > 0 ? money(Math.round(total / headcount)) : '—'}
+            </dd>
           </div>
         </dl>
       </Card>
@@ -73,15 +93,18 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
         <motion.section key={tab} role="tabpanel" className="mt-4"
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.25, ease: EASE_OUT }}>
-          <Placeholder text={t('group.placeholder')} />
+          {tab === 'expenses' && group && data && expenses
+            ? <ExpensesTab group={group} members={data.members} expenses={expenses} onOpen={(expense) => setSheet({ open: true, expense })} />
+            : tab !== 'expenses' && <Placeholder text={t('group.placeholder')} />}
         </motion.section>
       </AnimatePresence>
 
       {group && <GroupForm open={editing} onClose={() => setEditing(false)} group={group} hasExpenses={hasExpenses} />}
-      <Fab label={t('group.addExpense')} onClick={() => setAdding(true)} />
-      <Sheet open={adding} onClose={() => setAdding(false)} title={t('group.addExpense')}>
-        <Placeholder text={t('common.comingSoon')} />
-      </Sheet>
+      <Fab label={t('group.addExpense')} onClick={() => setSheet({ open: true })} />
+      {group && data && (
+        <ExpenseSheet open={sheet.open} onClose={() => setSheet((s) => ({ ...s, open: false }))} group={group}
+          members={data.members} allExpenses={data.all} expense={sheet.expense} />
+      )}
     </>
   );
 }

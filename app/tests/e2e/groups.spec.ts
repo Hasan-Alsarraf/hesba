@@ -1,14 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 
-declare global {
-  interface Window {
-    __hesba: {
-      repo: typeof import('../../src/data/repo').repo;
-      listMembers: typeof import('../../src/data/repo').listMembers;
-    };
-  }
-}
-
 async function addMember(page: Page, name: string, phone?: string) {
   await page.getByRole('button', { name: 'إضافة فرد' }).click();
   const dialog = page.getByRole('dialog', { name: 'إضافة فرد' });
