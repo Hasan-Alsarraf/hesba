@@ -35,18 +35,23 @@ export function createDriveStore(_clientId: string, getToken: () => Promise<stri
   }
 
   return {
+    reset() { fileId = null; },
     async read() {
-      const id = await findId();
-      if (!id) return null;
-      const res = await call(`${API}/${id}?alt=media`);
-      if (res.status === 404) { fileId = null; return null; }
-      return (await res.json()) as Snapshot;
+      // A 404 on a cached id means it is stale: re-list once and only report "no file" if the fresh list is empty too.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const id = await findId();
+        if (!id) return null;
+        const res = await call(`${API}/${id}?alt=media`);
+        if (res.status !== 404) return (await res.json()) as Snapshot;
+        fileId = null;
+      }
+      return null;
     },
     async write(s) {
       let res = await upload(await findId(), s);
-      if (res.status === 404) { // cached id went stale (file removed elsewhere): create anew
+      if (res.status === 404) { // cached id went stale: re-list (never blindly create or reuse another id)
         fileId = null;
-        res = await upload(null, s);
+        res = await upload(await findId(), s);
       }
       if (!res.ok) throw new RemoteError(res.status);
       if (!fileId) fileId = ((await res.json()) as { id?: string }).id ?? null;

@@ -59,6 +59,11 @@ export async function getToken(): Promise<string> {
   return t.token;
 }
 
+/** Starts downloading the GIS script early (call when the sign-in UI appears) so the sign-in tap can open the popup immediately. */
+export function preloadGoogle(): void {
+  if (isGoogleConfigured()) void loadGsi().catch(() => {});
+}
+
 let gsi: Promise<void> | null = null;
 function loadGsi(): Promise<void> {
   if (oauth2()) return Promise.resolve();
@@ -79,7 +84,8 @@ function loadGsi(): Promise<void> {
  */
 export async function signIn(): Promise<void> {
   if (!isGoogleConfigured()) throw new Error('Google client ID is not configured');
-  await loadGsi();
+  // When GIS is already loaded (see preloadGoogle) nothing is awaited before the popup opens, keeping the tap's user gesture.
+  if (!oauth2()) await loadGsi();
   const api = oauth2();
   if (!api) throw new TypeError('Google sign-in unavailable');
   const res = await new Promise<TokenResponse>((resolve, reject) => {

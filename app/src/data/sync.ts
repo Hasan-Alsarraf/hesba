@@ -27,6 +27,8 @@ export function createStore<T>(initial: T): Subscribable<T> & { set(v: T): void 
 export interface RemoteStore {
   read(): Promise<Snapshot | null>;
   write(s: Snapshot): Promise<void>;
+  /** Forget any cached remote identity (e.g. file id) after sign-out / account change. */
+  reset?(): void;
 }
 
 /** An HTTP-level failure from the remote store. status 401/403 means the Google session is gone. */

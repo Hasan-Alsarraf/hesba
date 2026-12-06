@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getSetting, repo } from '../../data/repo';
-import { isGoogleConfigured, signIn, signOut, signedIn$ } from '../../data/googleAuth';
+import { isGoogleConfigured, preloadGoogle, signIn, signOut, signedIn$ } from '../../data/googleAuth';
 import { syncNow, syncState$ } from '../../data/syncService';
 import { shareOrDownload } from '../../export/download';
 import { Card } from '../components/Card';
@@ -19,6 +19,8 @@ export function SyncSection() {
   const [lastSync, setLastSync] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { preloadGoogle(); }, []);
 
   useEffect(() => {
     let alive = true;

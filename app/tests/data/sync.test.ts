@@ -198,6 +198,25 @@ describe('serialization', () => {
   });
 });
 
+describe('edit during a sync', () => {
+  it('survives locally and is uploaded by the follow-up run', async () => {
+    const remote = fakeStore();
+    const g = await A.createGroup(G);
+    const s = createSync(remote.store, A);
+    const origRead = remote.store.read;
+    let edited = false;
+    remote.store.read = async () => {
+      const r = await origRead();
+      if (!edited) { edited = true; await A.updateGroup(g.id, { name: 'edited mid-sync' }); }
+      return r;
+    };
+    await s.syncNow();
+    await s.syncNow();
+    expect((await A.getGroup(g.id))!.name).toBe('edited mid-sync');
+    expect(remote.file!.groups[0]!.name).toBe('edited mid-sync');
+  });
+});
+
 describe('isValidSnapshot', () => {
   it('accepts a real export', async () => {
     await A.createGroup(G);
@@ -231,6 +250,40 @@ describe('drive store', () => {
     expect(String(f.mock.calls[2]![0])).toContain('/F1?uploadType=multipart');
     expect(f.mock.calls[2]![1]!.method).toBe('PATCH');
     expect(f).toHaveBeenCalledTimes(3);
+  });
+
+  it('stale cached id: 404 on read re-lists and returns the other file content', async () => {
+    const other = { ...snap, exportedAt: 42 };
+    const f = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ files: [{ id: 'OLD' }] })) // list
+      .mockResolvedValueOnce(json(snap)) // read OLD
+      .mockResolvedValueOnce(new Response('', { status: 404 })) // OLD gone
+      .mockResolvedValueOnce(json({ files: [{ id: 'NEW' }] })) // re-list
+      .mockResolvedValueOnce(json(other)); // read NEW
+    const st = createDriveStore('c', async () => 't');
+    await st.read();
+    expect(await st.read()).toEqual(other);
+    expect(String(f.mock.calls[4]![0])).toContain('/NEW?alt=media');
+  });
+
+  it('stale cached id: write after 404 PATCHes the re-listed id, not a new file', async () => {
+    const f = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ files: [{ id: 'OLD' }] })) // list
+      .mockResolvedValueOnce(new Response('', { status: 404 })) // PATCH OLD
+      .mockResolvedValueOnce(json({ files: [{ id: 'NEW' }] })) // re-list
+      .mockResolvedValueOnce(json({ id: 'NEW' })); // PATCH NEW
+    await createDriveStore('c', async () => 't').write(snap);
+    expect(f.mock.calls[3]![1]!.method).toBe('PATCH');
+    expect(String(f.mock.calls[3]![0])).toContain('/NEW?uploadType=multipart');
+  });
+
+  it('reset() forgets the cached id', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ files: [{ id: 'F' }] }));
+    const st = createDriveStore('c', async () => 't');
+    await st.read().catch(() => {}); // list + (unparseable) read
+    st.reset!();
+    await st.read().catch(() => {});
+    expect(f.mock.calls.filter(([u]) => String(u).includes('spaces=appDataFolder'))).toHaveLength(2);
   });
 
   it('HTTP 401 becomes RemoteError(401); getToken rejection propagates', async () => {

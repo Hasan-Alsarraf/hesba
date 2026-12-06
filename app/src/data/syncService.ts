@@ -3,7 +3,10 @@ import { getToken, isGoogleConfigured, loadSignedIn, signedIn$ } from './googleA
 import { changeBus, repo } from './repo';
 import { createSync } from './sync';
 
-const sync = createSync(createDriveStore(import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '', getToken), repo);
+const store = createDriveStore(import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '', getToken);
+const sync = createSync(store, repo);
+// A different account has a different Drive file: never keep the previous account's cached id.
+signedIn$.subscribe((v) => { if (!v) store.reset?.(); });
 
 export const syncState$ = sync.state$;
 export const DEBOUNCE_MS = 3000;
