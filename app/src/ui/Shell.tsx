@@ -23,7 +23,7 @@ function TopBar() {
   const goBack = () => (key === 'default' ? navigate('/') : navigate(-1));
 
   return (
-    <header className="sticky top-0 z-20 pt-safe backdrop-blur-xl" style={{ background: 'color-mix(in oklab, var(--bg) 78%, transparent)' }}>
+    <header className="no-print sticky top-0 z-20 pt-safe backdrop-blur-xl" style={{ background: 'color-mix(in oklab, var(--bg) 78%, transparent)' }}>
       <div className="mx-auto flex h-16 max-w-xl items-center gap-3 px-4">
         {!atHome && (
           <button type="button" onClick={goBack} aria-label={t('nav.back')} title={t('nav.back')}
@@ -51,7 +51,7 @@ export function Shell() {
   return (
     <div className="relative min-h-dvh overflow-x-clip">
       {/* Sunset glow behind the top of every screen. */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 -z-0 h-72 opacity-60"
+      <div aria-hidden="true" className="no-print pointer-events-none fixed inset-x-0 top-0 -z-0 h-72 opacity-60"
         style={{ background: 'radial-gradient(60% 100% at 50% 0%, var(--glow), transparent 70%)' }} />
       <TopBar />
       <AnimatePresence mode="wait" initial={false}>

@@ -6,7 +6,7 @@ import { MembersPage } from './members/MembersPage';
 import { GroupPage } from './pages/GroupPage';
 import { GuidePage } from './pages/GuidePage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { ReportPage } from './pages/ReportPage';
+import { ReportPage } from './report/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
 

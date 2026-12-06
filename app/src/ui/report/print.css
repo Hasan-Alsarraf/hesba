@@ -1,0 +1,43 @@
+/* Report page: an A4 "paper" that looks the same on screen and in print (always light colors). */
+.report-paper {
+  --r-ink: #2a120a;
+  --r-muted: #7a5c50;
+  --r-line: #ecd9ce;
+  --r-head: #fff0e8;
+  max-width: 210mm;
+  margin-inline: auto;
+  background: #fff;
+  color: var(--r-ink);
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  font-size: 0.8125rem;
+}
+.report-header {
+  background: linear-gradient(135deg, #ff5e7a 0%, #ffb066 100%);
+  color: #2a0f0a;
+  padding: 1.25rem 1.5rem;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.report-body { padding: 1rem 1.5rem 1.5rem; }
+.report-section { margin-top: 1.25rem; break-inside: auto; }
+.report-section h2 { font-size: 1rem; font-weight: 700; margin-bottom: 0.4rem; }
+.report-table { width: 100%; border-collapse: collapse; }
+.report-table th,
+.report-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--r-line); text-align: start; vertical-align: top; }
+.report-table th { background: var(--r-head); font-weight: 600; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.report-table tfoot td { font-weight: 700; border-top: 2px solid var(--r-ink); }
+.report-table tr { break-inside: avoid; }
+.report-table thead { display: table-header-group; }
+.report-table .num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.report-muted { color: var(--r-muted); }
+
+@page { size: A4; margin: 12mm; }
+
+@media print {
+  html, body { background: #fff !important; color: #2a120a !important; }
+  .no-print { display: none !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .report-paper { max-width: none; border-radius: 0; box-shadow: none; }
+}

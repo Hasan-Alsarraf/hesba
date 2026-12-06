@@ -69,7 +69,30 @@
     "actionFailed": "Could not complete that. Please try again."
   },
   "report": {
-    "title": "Report"
+    "title": "Report",
+    "exportedOn": "Exported on",
+    "savePdf": "Save PDF",
+    "exportExcel": "Export Excel",
+    "pdfHint": "On iPhone: tap Save PDF, then share the page and choose Print or Save to Files.",
+    "expenses": "Expenses",
+    "balances": "Balances",
+    "transfers": "Suggested transfers",
+    "completed": "Completed settlements",
+    "date": "Date",
+    "description": "Description",
+    "category": "Category",
+    "payer": "Payer",
+    "amount": "Amount",
+    "participants": "Participants",
+    "everyone": "Everyone",
+    "total": "Total",
+    "member": "Member",
+    "net": "Net",
+    "from": "From",
+    "to": "To",
+    "none": "None",
+    "loading": "Loading…",
+    "exportFailed": "Could not export the file. Try again."
   },
   "guide": {
     "title": "User guide",
