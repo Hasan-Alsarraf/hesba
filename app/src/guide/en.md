@@ -70,7 +70,7 @@ The **Balances** tab shows for each member what they **paid**, their **share** o
 - A **negative** net means they owe money.
 - The nets of all members always add up to zero.
 
-Net = paid − shares + received in transfers − sent in transfers. Balances are never stored; they are recalculated every time from the expenses and transfers, so they stay exact after any edit.
+Net = paid − shares + sent to others − received from others. In plain terms: when you send a transfer, what you owe goes down; when you receive one, what you are owed goes down. Balances are never stored; they are recalculated every time from the expenses and transfers, so they stay exact after any edit.
 
 ## Settling up and recording a transfer
 

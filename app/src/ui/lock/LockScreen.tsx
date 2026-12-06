@@ -84,6 +84,8 @@ function PinPad({ lang, onForgot }: { lang: Lang; onForgot: () => void }) {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      // A focused button handles Enter itself via click; do not submit twice.
+      if (e.key === 'Enter' && target?.tagName === 'BUTTON') return;
       const n = normalizePin(e.key);
       if (/^\d$/.test(n)) press(digits[Number(n)]);
       else if (e.key === 'Backspace') back();
