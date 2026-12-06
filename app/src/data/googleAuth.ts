@@ -49,6 +49,11 @@ function saveToken(t: StoredToken | null): void {
   } catch { /* in-memory copy is enough */ }
 }
 
+/** Forgets the stored access token on this device (memory and localStorage), without revoking it. */
+export function clearStoredToken(): void {
+  saveToken(null);
+}
+
 /** True once the user chose Google sync on this device (survives token expiry). */
 const signedIn = createStore<boolean>(false);
 export const signedIn$: Subscribable<boolean> = signedIn;

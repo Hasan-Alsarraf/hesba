@@ -1,5 +1,6 @@
 import { hashPin, isValidPin, verifyPin, type StoredPin } from '../../core/pin';
 import { db } from '../../data/db';
+import { clearStoredToken } from '../../data/googleAuth';
 import { getSetting, setSetting } from '../../data/repo';
 import { createStore, type Subscribable } from '../../data/sync';
 
@@ -130,6 +131,7 @@ export async function clearPin(): Promise<void> {
  */
 export async function wipeLocalData(): Promise<void> {
   await db.delete();
+  clearStoredToken();
   try {
     localStorage.removeItem(FAIL_KEY);
     sessionStorage.clear();

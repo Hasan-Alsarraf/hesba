@@ -115,8 +115,10 @@ describe('forgot PIN without Google: the one sanctioned wipe', () => {
     const m = await repo.addMember(g.id, { name: 'حسن', phone: '' }, 'now');
     await repo.saveExpense({ groupId: g.id, payerId: m.id, amountMinor: 1000, description: 'x', category: 'food', occurredAt: 1, forAll: true, participantIds: [m.id] });
     await setPin('1234');
+    localStorage.setItem('hesba.gtoken', JSON.stringify({ token: 'tok', exp: Date.now() + 60_000 }));
 
     await wipeLocalData();
+    expect(localStorage.getItem('hesba.gtoken')).toBeNull();
     await db.open(); // what a reload does
 
     expect(await db.groups.count()).toBe(0);
