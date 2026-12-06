@@ -93,6 +93,39 @@ test('a partial transfer within what is owed saves without a warning', async ({ 
   await expect(page.getByTestId('transfer-row').first()).toContainText(amount('27.625'));
 });
 
+test('double-tapping "تم التحويل" records the settlement once', async ({ page }) => {
+  const groupId = await seedTrip(page);
+  await page.getByTestId('transfer-row').nth(0).getByRole('button', { name: 'تم التحويل' }).dblclick();
+  await expect(page.getByTestId('settlement-row')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(async (gid) => (await window.__hesba.listSettlements(gid)).map((s) => s.amountMinor), groupId);
+  expect(saved).toEqual([37625]);
+});
+
+test('double-tapping save in the record dialog records the transfer once', async ({ page }) => {
+  const groupId = await seedTrip(page);
+  await page.getByRole('button', { name: 'تسجيل تحويل' }).click();
+  const dlg = page.getByRole('dialog', { name: 'تسجيل تحويل' });
+  await dlg.getByLabel('من').selectOption({ label: 'علي' });
+  await dlg.getByLabel('إلى').selectOption({ label: 'حسن' });
+  await dlg.getByLabel('المبلغ').fill('10');
+  await dlg.getByRole('button', { name: 'حفظ' }).dblclick();
+  await expect(dlg).toBeHidden();
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(async (gid) => (await window.__hesba.listSettlements(gid)).map((s) => s.amountMinor), groupId);
+  expect(saved).toEqual([10000]);
+});
+
+test('the record dialog echoes the parsed amount under the input', async ({ page }) => {
+  await seedTrip(page);
+  await page.getByRole('button', { name: 'تسجيل تحويل' }).click();
+  const dlg = page.getByRole('dialog', { name: 'تسجيل تحويل' });
+  await dlg.getByLabel('المبلغ').fill('1,250');
+  await expect(dlg.getByTestId('amount-echo')).toContainText(amount('1.250'));
+  await dlg.getByLabel('المبلغ').fill('');
+  await expect(dlg.getByTestId('amount-echo')).toHaveCount(0);
+});
+
 test('everyone settled shows the friendly empty state', async ({ page }) => {
   await seedTrip(page);
   const rows = page.getByTestId('transfer-row');

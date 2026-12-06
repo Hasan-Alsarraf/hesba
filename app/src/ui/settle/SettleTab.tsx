@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount } from '../../core/money';
 import type { Transfer } from '../../core/settle';
@@ -32,9 +32,17 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
   const money = (n: number) => formatAmount(n, group.currency, lang);
   const fail = () => toast.show({ message: t('settle.failed') });
 
+  // In-flight guard: a double tap must not record the same transfer twice. The ref blocks the
+  // second tap synchronously; the state disables the button until the write settles.
+  const pendingRef = useRef(false);
+  const [pending, setPending] = useState(false);
   const markDone = (tr: Transfer) => {
-    void repo.addSettlement({ groupId: group.id, fromId: tr.fromId, toId: tr.toId, amountMinor: tr.amountMinor, occurredAt: Date.now() })
-      .catch(fail);
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    repo.addSettlement({ groupId: group.id, fromId: tr.fromId, toId: tr.toId, amountMinor: tr.amountMinor, occurredAt: Date.now() })
+      .catch(fail)
+      .finally(() => { pendingRef.current = false; setPending(false); });
   };
 
   const remove = (s: Settlement) => {
@@ -69,7 +77,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
                     </span>
                     <span className="tabular block text-sm font-bold text-neg">{money(tr.amountMinor)}</span>
                   </span>
-                  <button type="button" className={ghostButtonClass} onClick={() => markDone(tr)}>{t('settle.done')}</button>
+                  <button type="button" className={ghostButtonClass} disabled={pending} onClick={() => markDone(tr)}>{t('settle.done')}</button>
                 </Card>
               </StaggerItem>
             ))}

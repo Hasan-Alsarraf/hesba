@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, parseAmount } from '../../core/money';
 import type { Group, Id, Member } from '../../core/types';
@@ -20,20 +20,22 @@ interface Props {
 
 export function RecordTransferDialog({ open, onClose, group, members, finance }: Props) {
   const { t } = useTranslation();
+  // Shared with the footer so the save button stays disabled while the write is in flight.
+  const [pending, setPending] = useState(false);
   return (
     <Sheet open={open} onClose={onClose} title={t('settle.recordTitle')}
-      footer={<RecordFooter />}>
-      <TransferFields group={group} members={members} finance={finance} onClose={onClose} />
+      footer={<RecordFooter pending={pending} />}>
+      <TransferFields group={group} members={members} finance={finance} onClose={onClose} setPending={setPending} />
     </Sheet>
   );
 }
 
-function RecordFooter() {
+function RecordFooter({ pending }: { pending: boolean }) {
   const { t } = useTranslation();
-  return <button type="submit" form={FORM_ID} className={primaryButtonClass}>{t('settle.recordSave')}</button>;
+  return <button type="submit" form={FORM_ID} disabled={pending} className={primaryButtonClass}>{t('settle.recordSave')}</button>;
 }
 
-function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'>) {
+function TransferFields({ group, members, finance, onClose, setPending }: Omit<Props, 'open'> & { setPending: (v: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
@@ -44,6 +46,7 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [confirmExcess, setConfirmExcess] = useState(false);
+  const pendingRef = useRef(false);
 
   const net = (id: Id) => finance.balances.find((b) => b.memberId === id)?.net ?? 0;
   const owedByFrom = Math.max(0, -net(fromId));
@@ -62,10 +65,14 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
       setConfirmExcess(true);
       return;
     }
-    void repo.addSettlement({
+    if (pendingRef.current) return; // a double tap must not record the transfer twice
+    pendingRef.current = true;
+    setPending(true);
+    repo.addSettlement({
       groupId: group.id, fromId, toId, amountMinor: amount, occurredAt: Date.now(),
       ...(note.trim() !== '' ? { note: note.trim() } : {}),
-    }).then(onClose, () => toast.show({ message: t('settle.failed') }));
+    }).then(onClose, () => toast.show({ message: t('settle.failed') }))
+      .finally(() => { pendingRef.current = false; setPending(false); });
   };
 
   const select = (id: string, label: string, value: Id, set: (v: Id) => void) => (
@@ -84,7 +91,15 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
       <div>
         <label htmlFor="transfer-amount" className={labelClass}>{t('settle.amount')}</label>
         <input id="transfer-amount" className={inputClass} dir="ltr" inputMode="decimal" autoComplete="off"
-          value={amountText} onChange={(e) => edit(setAmountText)(e.target.value)} />
+          value={amountText} onChange={(e) => edit(setAmountText)(e.target.value)} aria-describedby="transfer-amount-echo" />
+        {/* Echo of the parsed amount, so "1,250" visibly reads as the amount that will be saved. */}
+        <p id="transfer-amount-echo" aria-live="polite" className="mt-1.5 min-h-5 text-sm text-muted">
+          {amount !== null && (
+            <span data-testid="amount-echo">
+              {t('settle.amountEcho', { amount: formatAmount(amount, group.currency, lang) })}
+            </span>
+          )}
+        </p>
       </div>
       <div>
         <label htmlFor="transfer-note" className={labelClass}>{t('settle.note')}</label>
