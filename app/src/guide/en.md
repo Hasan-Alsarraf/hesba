@@ -104,7 +104,7 @@ Go to **Settings**, then **Sync and backup**.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
-- If the Google session ends you are asked to sign in again; your local data is safe.
+- Google ends the session about every hour. When the sync icon in the top bar turns red, **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, sign in with the same account and your data returns from Drive.
 
 **Manual backup:**

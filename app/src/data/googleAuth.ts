@@ -25,21 +25,27 @@ const oauth2 = (): GoogleOAuth2 | undefined =>
 interface StoredToken { token: string; exp: number }
 let memory: StoredToken | null = null;
 
+/**
+ * The access token lives in localStorage (not sessionStorage, which iOS clears when it kills the
+ * PWA), bounded by its expiry: an expired token is dropped as soon as it is read.
+ */
 function loadStored(): StoredToken | null {
-  if (memory) return memory;
-  try {
-    const raw: unknown = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null');
-    const t = raw as Partial<StoredToken> | null;
-    if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
-  } catch { /* sessionStorage unavailable or corrupt: treat as signed out */ }
+  if (!memory) {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null');
+      const t = raw as Partial<StoredToken> | null;
+      if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
+    } catch { /* localStorage unavailable or corrupt: treat as signed out */ }
+  }
+  if (memory && memory.exp <= Date.now()) saveToken(null);
   return memory;
 }
 
 function saveToken(t: StoredToken | null): void {
   memory = t;
   try {
-    if (t) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(t));
-    else sessionStorage.removeItem(TOKEN_KEY);
+    if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t));
+    else localStorage.removeItem(TOKEN_KEY);
   } catch { /* in-memory copy is enough */ }
 }
 
