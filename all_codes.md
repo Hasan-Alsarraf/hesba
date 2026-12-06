@@ -194,7 +194,7 @@ if "%SITE%"=="" (
 )
 set "HESBA_SITE=%SITE%"
 set "HESBA_ICO=%~dp0Hesba.ico"
-powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); Set-Content -Path (Join-Path $d 'Hesba.url') -Encoding UTF8 -Value @('[InternetShortcut]',('URL='+$env:HESBA_SITE),('IconFile='+$env:HESBA_ICO),'IconIndex=0')"
+powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); Set-Content -Path (Join-Path $d 'Hesba.url') -Encoding ASCII -Value @('[InternetShortcut]',('URL='+$env:HESBA_SITE),('IconFile='+$env:HESBA_ICO),'IconIndex=0')"
 if errorlevel 1 ( echo [تنبيه] تعذّر إنشاء الاختصار على سطح المكتب. ) else ( echo تم إنشاء اختصار Hesba على سطح المكتب. )
 
 echo.
@@ -383,8 +383,9 @@ export interface MemberBalance { memberId: Id; paid: number; share: number; sent
  * Balances derived from expenses and settlements (never stored).
  * net = paid - share + sent - received  (positive = is owed, negative = owes).
  * Members are ordered by joinOrder; members who left keep their balances.
- * Deleted expenses/settlements are ignored; deleted members are not returned
- * (but still take part in the split order so their old records stay valid).
+ * Deleted expenses/settlements are ignored. Pass deleted members too: they take part in the
+ * split order so their records stay valid, and a deleted member who still has activity
+ * (e.g. an expense recorded offline on another device) is returned so nets still sum to 0.
  */
 export function computeBalances(members: Member[], expenses: Expense[], settlements: Settlement[]): MemberBalance[] {
   const sorted = [...members].sort((a, b) => a.joinOrder - b.joinOrder);
@@ -411,8 +412,8 @@ export function computeBalances(members: Member[], expenses: Expense[], settleme
   const live = new Set(sorted.filter((m) => !m.deleted).map((m) => m.id));
   const out: MemberBalance[] = [];
   for (const id of memberOrder) {
-    if (!live.has(id)) continue;
     const b = get(id);
+    if (!live.has(id) && b.paid === 0 && b.share === 0 && b.sent === 0 && b.received === 0) continue;
     b.net = b.paid - b.share + b.sent - b.received;
     out.push(b);
   }
@@ -1001,21 +1002,27 @@ const oauth2 = (): GoogleOAuth2 | undefined =>
 interface StoredToken { token: string; exp: number }
 let memory: StoredToken | null = null;
 
+/**
+ * The access token lives in localStorage (not sessionStorage, which iOS clears when it kills the
+ * PWA), bounded by its expiry: an expired token is dropped as soon as it is read.
+ */
 function loadStored(): StoredToken | null {
-  if (memory) return memory;
-  try {
-    const raw: unknown = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null');
-    const t = raw as Partial<StoredToken> | null;
-    if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
-  } catch { /* sessionStorage unavailable or corrupt: treat as signed out */ }
+  if (!memory) {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null');
+      const t = raw as Partial<StoredToken> | null;
+      if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
+    } catch { /* localStorage unavailable or corrupt: treat as signed out */ }
+  }
+  if (memory && memory.exp <= Date.now()) saveToken(null);
   return memory;
 }
 
 function saveToken(t: StoredToken | null): void {
   memory = t;
   try {
-    if (t) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(t));
-    else sessionStorage.removeItem(TOKEN_KEY);
+    if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t));
+    else localStorage.removeItem(TOKEN_KEY);
   } catch { /* in-memory copy is enough */ }
 }
 
@@ -1227,12 +1234,16 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
 
     async addMember(groupId: Id, input: { name: string; phone?: string }, mode: 'now' | 'fromStart'): Promise<Member> {
       const member = await db.transaction('rw', db.groups, db.members, db.expenses, async () => {
-        const group = await must(db.groups.get(groupId), 'group');
+        await must(db.groups.get(groupId), 'group');
         const existing = await db.members.where('groupId').equals(groupId).toArray();
         const joinOrder = existing.reduce((m, x) => Math.max(m, x.joinOrder), -1) + 1;
         const phone = input.phone !== undefined && input.phone.trim() !== '' ? normalizePhone(input.phone) : undefined;
+        // Present "from the start" (joinedAt 0) when joining 'fromStart' or while the group has no
+        // expenses at all (soft-deleted included): back-dated expenses then default to everyone.
+        const noExpenses = (await db.expenses.where('groupId').equals(groupId).count()) === 0;
+        const joinedAt = mode === 'fromStart' || noExpenses ? 0 : Date.now();
         const m: Member = {
-          ...fresh({ groupId, name: input.name, joinOrder, joinedAt: mode === 'now' ? Date.now() : group.createdAt }),
+          ...fresh({ groupId, name: input.name, joinOrder, joinedAt }),
           ...(phone !== undefined ? { phone } : {}),
         };
         await db.members.add(m);
@@ -1604,7 +1615,7 @@ const L = {
     participants: 'المشاركون', forAll: 'للجميع', yes: 'نعم', no: 'لا', total: 'الإجمالي',
     member: 'الفرد', paid: 'دفع', share: 'نصيبه', sent: 'حوّل', received: 'استلم', net: 'الصافي',
     suggested: 'التحويلات المقترحة', completed: 'تحويلات تمت', from: 'من', to: 'إلى', note: 'ملاحظة',
-    name: 'الاسم', phone: 'الهاتف', joined: 'تاريخ الانضمام', left: 'تاريخ المغادرة',
+    name: 'الاسم', phone: 'الهاتف', joined: 'تاريخ الانضمام', left: 'تاريخ المغادرة', deleted: 'محذوف',
     categories: { food: 'الطعام', lodging: 'السكن', transport: 'المواصلات', fuel: 'الوقود', groceries: 'التموين', activities: 'الأنشطة', other: 'أخرى' } as Record<Category, string>,
   },
   en: {
@@ -1613,7 +1624,7 @@ const L = {
     participants: 'Participants', forAll: 'For all', yes: 'Yes', no: 'No', total: 'Total',
     member: 'Member', paid: 'Paid', share: 'Share', sent: 'Sent', received: 'Received', net: 'Net',
     suggested: 'Suggested transfers', completed: 'Completed settlements', from: 'From', to: 'To', note: 'Note',
-    name: 'Name', phone: 'Phone', joined: 'Joined', left: 'Left',
+    name: 'Name', phone: 'Phone', joined: 'Joined', left: 'Left', deleted: 'deleted',
     categories: { food: 'Food', lodging: 'Lodging', transport: 'Transport', fuel: 'Fuel', groceries: 'Groceries', activities: 'Activities', other: 'Other' } as Record<Category, string>,
   },
 } as const;
@@ -1650,7 +1661,10 @@ export async function buildWorkbook(
   const liveSettlements = settlements.filter((s) => !s.deleted);
   const liveMembers = members.filter((m) => !m.deleted);
   const finance = deriveFinance(members, liveExpenses, liveSettlements);
-  const nameOf = (id: string) => finance.names.get(id) ?? '';
+  const nameOf = (id: string) => {
+    const n = finance.names.get(id) ?? '';
+    return finance.deletedIds.has(id) ? `${n} (${l.deleted})` : n;
+  };
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Hesba';
@@ -1725,7 +1739,8 @@ export async function buildWorkbook(
   boldRow(ms, 1);
   widths(ms, [24, 18, 18, 18]);
   for (const m of liveMembers) {
-    ms.addRow([m.name, m.phone ?? '', wallClock(m.joinedAt), m.leftAt === undefined ? '' : wallClock(m.leftAt)]);
+    // joinedAt 0 means "from the start of the trip": show the group's creation date.
+    ms.addRow([m.name, m.phone ?? '', wallClock(Math.max(m.joinedAt, group.createdAt)), m.leftAt === undefined ? '' : wallClock(m.leftAt)]);
   }
   ms.getColumn(3).numFmt = DATE_FMT;
   ms.getColumn(4).numFmt = DATE_FMT;
@@ -1941,7 +1956,7 @@ export function GuidePage() {
 
 - **الدمج سجلاً بسجل:** يؤخذ من كل سجل الأحدث تعديلاً، فلا تُستبدل بيانات أحدث بأقدم، حتى لو عدّلت على جهازين بلا إنترنت. والمحذوف لا يعود.
 - بلا إنترنت: كل شيء يعمل، والمزامنة تنتظر.
-- إذا انتهت جلسة Google يُطلب منك تسجيل الدخول من جديد وبياناتك المحلية سليمة.
+- تنتهي جلسة Google تقريباً كل ساعة. إذا صارت أيقونة المزامنة في الشريط العلوي حمراء **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
 - إذا مسحت بيانات المتصفح أو غيّرت جهازك، سجّل الدخول بالحساب نفسه فتعود بياناتك من Drive.
 
 **نسخة احتياطية يدوية:**
@@ -2098,7 +2113,7 @@ Go to **Settings**, then **Sync and backup**.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
-- If the Google session ends you are asked to sign in again; your local data is safe.
+- Google ends the session about every hour. When the sync icon in the top bar turns red, **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, sign in with the same account and your data returns from Drive.
 
 **Manual backup:**
@@ -2279,7 +2294,9 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "deleteConfirm": "حذف نهائي",
     "hasRecords": "لا يمكن حذف {{name}} لأن له مصاريف أو تحويلات. الأفضل أن يغادر: يبقى بكل أرصدته ويُستبعد من المصاريف الجديدة.",
     "leaveInstead": "مغادرة بدلاً من الحذف",
-    "actionFailed": "تعذّر تنفيذ العملية. حاول مرة أخرى."
+    "actionFailed": "تعذّر تنفيذ العملية. حاول مرة أخرى.",
+    "deleted": "محذوف",
+    "deletedName": "{{name}} (محذوف)"
   },
   "report": {
     "title": "التقرير",
@@ -2351,7 +2368,8 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
         "ok": "متزامن",
         "offline": "بلا اتصال",
         "needsLogin": "يلزم تسجيل الدخول",
-        "error": "خطأ في المزامنة"
+        "error": "خطأ في المزامنة",
+        "tapToSignIn": "يلزم تسجيل الدخول. اضغط لتسجيل الدخول بحساب Google"
       },
       "backup": {
         "title": "نسخة احتياطية",
@@ -2369,6 +2387,11 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
   "notFound": {
     "title": "الصفحة غير موجودة",
     "goHome": "العودة للرئيسية"
+  },
+  "routeError": {
+    "title": "حدث خطأ غير متوقع",
+    "body": "بياناتك على هذا الجهاز محفوظة. ارجع إلى المجموعات وحاول مرة أخرى.",
+    "back": "العودة للمجموعات"
   },
   "groupForm": {
     "titleNew": "مجموعة جديدة",
@@ -2467,7 +2490,8 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "errors": {
       "amount": "اكتب مبلغاً صحيحاً أكبر من صفر",
       "sameMember": "اختر فردين مختلفين"
-    }
+    },
+    "amountEcho": "المبلغ المُدخل: {{amount}}"
   },
   "lock": {
     "title": "حسبة مقفلة",
@@ -2587,7 +2611,9 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "deleteConfirm": "Delete permanently",
     "hasRecords": "{{name}} cannot be deleted because they have expenses or transfers. Better to let them leave: they keep all their balances and are left out of new expenses.",
     "leaveInstead": "Leave instead of deleting",
-    "actionFailed": "Could not complete that. Please try again."
+    "actionFailed": "Could not complete that. Please try again.",
+    "deleted": "Deleted",
+    "deletedName": "{{name}} (deleted)"
   },
   "report": {
     "title": "Report",
@@ -2659,7 +2685,8 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
         "ok": "Synced",
         "offline": "Offline",
         "needsLogin": "Sign-in needed",
-        "error": "Sync error"
+        "error": "Sync error",
+        "tapToSignIn": "Sign-in needed. Tap to sign in with Google"
       },
       "backup": {
         "title": "Backup",
@@ -2677,6 +2704,11 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
   "notFound": {
     "title": "Page not found",
     "goHome": "Back to home"
+  },
+  "routeError": {
+    "title": "Something went wrong",
+    "body": "Your data on this device is safe. Go back to your groups and try again.",
+    "back": "Back to groups"
   },
   "groupForm": {
     "titleNew": "New group",
@@ -2767,7 +2799,8 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "errors": {
       "amount": "Enter a valid amount above zero",
       "sameMember": "Pick two different members"
-    }
+    },
+    "amountEcho": "Amount entered: {{amount}}"
   },
   "lock": {
     "title": "Hesba is locked",
@@ -2884,6 +2917,7 @@ import { MembersPage } from './members/MembersPage';
 import { GroupPage } from './pages/GroupPage';
 import { GuidePage } from '../guide/GuidePage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { RouteErrorPage } from './pages/RouteErrorPage';
 import { ReportPage } from './report/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
@@ -2892,6 +2926,7 @@ const router = createHashRouter([
   {
     path: '/',
     element: <Shell />,
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <GroupsPage /> },
       { path: 'g/:id', element: <Navigate to="expenses" replace /> },
@@ -3034,15 +3069,19 @@ export function BalancesTab({ group, members, finance }: BalancesTabProps) {
         {balances.map((b) => {
           const m = byId.get(b.memberId);
           const name = names.get(b.memberId) ?? '';
+          const deleted = finance.deletedIds.has(b.memberId);
           const pct = max > 0 ? (Math.abs(b.net) / max) * 100 : 0;
           const tone = b.net > 0 ? 'text-pos' : b.net < 0 ? 'text-neg' : 'text-muted';
           return (
             <StaggerItem key={b.memberId}>
               <Card data-testid="balance-row" className="grid gap-3">
                 <div className="flex items-center gap-3">
-                  <Avatar name={name} muted={m?.leftAt !== undefined} />
+                  <Avatar name={name} muted={deleted || m?.leftAt !== undefined} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{name}</p>
+                    <p className="flex items-center gap-2 font-semibold">
+                      <span className="truncate">{name}</span>
+                      {deleted && <span data-testid="deleted-marker" className="shrink-0 rounded-full border border-line bg-card-2 px-2 py-0.5 text-xs font-semibold text-muted">{t('members.deleted')}</span>}
+                    </p>
                     <p className="text-xs text-muted">
                       {t('balances.paid')} <span className="tabular">{money(b.paid)}</span> · {t('balances.share')} <span className="tabular">{money(b.share)}</span>
                     </p>
@@ -3093,9 +3132,15 @@ export interface Finance {
   balances: MemberBalance[];
   transfers: Transfer[];
   names: Map<Id, string>;
+  /** Deleted members that still appear in balances (shown with a "deleted" marker). */
+  deletedIds: Set<Id>;
 }
 
-/** Everything the balances / settle screens and WhatsApp messages need, derived (never stored). */
+/**
+ * Everything the balances / settle screens and WhatsApp messages need, derived (never stored).
+ * `members` must include deleted members (listMembers(id, { includeDeleted: true })): a record
+ * synced from another device may still reference one.
+ */
 export function deriveFinance(members: Member[], expenses: Expense[], settlements: Settlement[]): Finance {
   const balances = computeBalances(members, expenses, settlements);
   const order = [...members].sort((a, b) => a.joinOrder - b.joinOrder).map((m) => m.id);
@@ -3103,7 +3148,33 @@ export function deriveFinance(members: Member[], expenses: Expense[], settlement
     balances,
     transfers: suggestTransfers(balances, order),
     names: new Map(members.map((m) => [m.id, m.name])),
+    deletedIds: new Set(members.filter((m) => m.deleted).map((m) => m.id)),
   };
+}
+
+/** A member's name, with the "deleted" marker for a deleted member who still has activity. */
+export function memberLabel(finance: Finance, id: Id, t: (key: 'members.deletedName', o: { name: string }) => string): string {
+  const name = finance.names.get(id) ?? '';
+  return finance.deletedIds.has(id) ? t('members.deletedName', { name }) : name;
+}
+
+/** The repo reads loadFinance needs (the app repo, or a test repo bound to another database). */
+export interface FinanceSource {
+  listMembers(groupId: Id, o?: { includeDeleted?: boolean }): Promise<Member[]>;
+  listExpenses(groupId: Id, o?: { includeDeleted?: boolean }): Promise<Expense[]>;
+  listSettlements(groupId: Id, o?: { includeDeleted?: boolean }): Promise<Settlement[]>;
+}
+
+/**
+ * Loads a group's live records plus every member (deleted included) and derives its finance.
+ * `members` is the live list for pickers/lists; `allMembers` feeds deriveFinance / buildWorkbook.
+ */
+export async function loadFinance(src: FinanceSource, groupId: Id) {
+  const allMembers = await src.listMembers(groupId, { includeDeleted: true });
+  const members = allMembers.filter((m) => !m.deleted);
+  const expenses = await src.listExpenses(groupId);
+  const settlements = await src.listSettlements(groupId);
+  return { members, allMembers, expenses, settlements, finance: deriveFinance(allMembers, expenses, settlements) };
 }
 
 /** Opens a wa.me link in a new tab/app. */
@@ -3357,11 +3428,13 @@ export function StaggerItem({ children, className, as = 'li' }: { children: Reac
 ## app/src/ui/components/SyncBadge.tsx
 
 ```tsx
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isGoogleConfigured, signedIn$ } from '../../data/googleAuth';
-import { syncState$ } from '../../data/syncService';
+import { isGoogleConfigured, preloadGoogle, signIn, signedIn$ } from '../../data/googleAuth';
+import { syncNow, syncState$ } from '../../data/syncService';
 import type { SyncState } from '../../data/sync';
 import { useSubscribable } from '../useSubscribable';
+import { useToast } from './toastContext';
 
 const TONE: Record<SyncState, string> = {
   idle: 'text-muted',
@@ -3372,24 +3445,65 @@ const TONE: Record<SyncState, string> = {
   error: 'text-neg',
 };
 
-/** Small cloud icon in the top bar showing the sync state. Hidden when sync is not in use. */
+const BADGE = 'grid size-10 place-items-center rounded-full border border-line bg-card/70';
+
+/**
+ * Small cloud icon in the top bar showing the sync state. Hidden when sync is not in use.
+ * When the Google session has ended (about hourly) it becomes a button: the tap is the user
+ * gesture Google's sign-in popup needs, and sync resumes right after.
+ */
 export function SyncBadge() {
   const { t } = useTranslation();
+  const toast = useToast();
   const state = useSubscribable(syncState$);
   const signedIn = useSubscribable(signedIn$);
+  const [busy, setBusy] = useState(false);
+  const needsLogin = state === 'needsLogin';
+  // Load Google's script early so the tap opens the popup without awaiting anything first.
+  useEffect(() => { if (needsLogin) preloadGoogle(); }, [needsLogin]);
   if (!isGoogleConfigured() || !signedIn) return null;
+  const icon = <CloudIcon state={state} />;
+
+  if (needsLogin) {
+    const label = t('settings.sync.badge.tapToSignIn');
+    const reconnect = async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await signIn();
+        void syncNow();
+      } catch {
+        toast.show({ message: t('settings.sync.signInFailed') });
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <button type="button" aria-label={label} title={label} data-testid="sync-badge" data-state={state} disabled={busy}
+        onClick={() => void reconnect()} className={`${BADGE} ${TONE[state]} transition-colors hover:bg-card`}>
+        {icon}
+      </button>
+    );
+  }
+
   const label = t(`settings.sync.badge.${state}`);
   return (
     <span role="img" aria-label={label} title={label} data-testid="sync-badge" data-state={state}
-      className={`grid size-10 place-items-center rounded-full border border-line bg-card/70 ${TONE[state]}`}>
-      <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
-        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10a4 4 0 0 1-.5 8H7Z" />
-        {state === 'ok' && <path d="m9.5 13.5 2 2 3.5-3.5" />}
-        {state === 'offline' && <path d="m4 4 16 16" />}
-        {(state === 'needsLogin' || state === 'error') && <path d="M12 11v3M12 16.5v.01" />}
-      </svg>
+      className={`${BADGE} ${TONE[state]}`}>
+      {icon}
     </span>
+  );
+}
+
+function CloudIcon({ state }: { state: SyncState }) {
+  return (
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10a4 4 0 0 1-.5 8H7Z" />
+      {state === 'ok' && <path d="m9.5 13.5 2 2 3.5-3.5" />}
+      {state === 'offline' && <path d="m4 4 16 16" />}
+      {(state === 'needsLogin' || state === 'error') && <path d="M12 11v3M12 16.5v.01" />}
+    </svg>
   );
 }
 
@@ -4976,11 +5090,11 @@ function MemberFields({ member, onSubmit }: Pick<MemberFormProps, 'member' | 'on
 ```tsx
 import { useState } from 'react';
 import { memberMessage, waLink } from '../../core/whatsapp';
-import { deriveFinance, openWhatsApp } from '../balances/finance';
+import { loadFinance, openWhatsApp } from '../balances/finance';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
-  getGroup, listExpenses, listMembers, listSettlements, previewJoinFromStart, repo, RepoError,
+  getGroup, previewJoinFromStart, repo, RepoError,
 } from '../../data/repo';
 import type { Member } from '../../core/types';
 import { Avatar } from '../components/Avatar';
@@ -5003,9 +5117,7 @@ export function MembersPage() {
   const data = useLive(async () => {
     const group = await getGroup(id);
     if (!group || group.deleted) return null;
-    const members = await listMembers(id);
-    const expenses = await listExpenses(id);
-    const finance = deriveFinance(members, expenses, await listSettlements(id));
+    const { members, expenses, finance } = await loadFinance(repo, id);
     return { group, members, expenseCount: expenses.length, finance };
   }, [id]);
 
@@ -5178,9 +5290,11 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   }, [id]);
   const hasExpenses = useLive(async () => await isCurrencyLocked(id), [id]) ?? false;
   const data = useLive(async () => {
-    const members = await listMembers(id);
+    const allMembers = await listMembers(id, { includeDeleted: true });
+    const members = allMembers.filter((m) => !m.deleted);
     return {
       members,
+      allMembers,
       all: await listExpenses(id, { includeDeleted: true }),
       settlements: await listSettlements(id),
       headcount: activeMembers(members, Date.now()).length,
@@ -5195,7 +5309,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   const expenses = data?.all.filter((e) => !e.deleted);
   const total = expenses?.reduce((sum, e) => sum + e.amountMinor, 0);
   const headcount = data?.headcount ?? 0;
-  const finance = data && expenses ? deriveFinance(data.members, expenses, data.settlements) : undefined;
+  const finance = data && expenses ? deriveFinance(data.allMembers, expenses, data.settlements) : undefined;
   const money = (minor: number | undefined) => (group && minor !== undefined ? formatAmount(minor, group.currency, lang) : '—');
 
   return (
@@ -5314,6 +5428,28 @@ export function Placeholder({ text }: { text: string }) {
 
 ```
 
+## app/src/ui/pages/RouteErrorPage.tsx
+
+```tsx
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+/** Root errorElement: shown instead of React Router's developer screen if a page throws. */
+export function RouteErrorPage() {
+  const { t } = useTranslation();
+  return (
+    <main role="alert" data-testid="route-error" className="mx-auto grid min-h-dvh max-w-xl content-center gap-4 px-6 text-center">
+      <h1 className="text-[1.75rem] leading-tight font-bold">{t('routeError.title')}</h1>
+      <p className="leading-relaxed text-muted">{t('routeError.body')}</p>
+      <Link to="/" className="mx-auto inline-flex rounded-2xl bg-sunset px-5 py-3 font-semibold text-on-accent shadow-glow">
+        {t('routeError.back')}
+      </Link>
+    </main>
+  );
+}
+
+```
+
 ## app/src/ui/report/ReportPage.tsx
 
 ```tsx
@@ -5323,8 +5459,8 @@ import { useParams } from 'react-router';
 import { formatAmount } from '../../core/money';
 import { buildWorkbook, workbookFileName } from '../../export/excel';
 import { shareOrDownload } from '../../export/download';
-import { getGroup, listExpenses, listMembers, listSettlements } from '../../data/repo';
-import { deriveFinance } from '../balances/finance';
+import { getGroup, repo } from '../../data/repo';
+import { loadFinance, memberLabel } from '../balances/finance';
 import { ghostButtonClass, primaryButtonClass } from '../components/fields';
 import { useToast } from '../components/toastContext';
 import { emojiOf } from '../expenses/categories';
@@ -5342,28 +5478,22 @@ export function ReportPage() {
   const data = useLive(async () => {
     const group = await getGroup(id);
     if (!group || group.deleted) return null;
-    return {
-      group,
-      members: await listMembers(id),
-      expenses: await listExpenses(id),
-      settlements: await listSettlements(id),
-    };
+    return { group, ...(await loadFinance(repo, id)) };
   }, [id]);
 
   if (data === undefined) return <Placeholder text={t('report.loading')} />;
   if (data === null) return <Placeholder text={t('group.notFound')} />;
 
-  const { group, members, expenses, settlements } = data;
-  const finance = deriveFinance(members, expenses, settlements);
+  const { group, allMembers, expenses, settlements, finance } = data;
   const money = (n: number) => formatAmount(n, group.currency, lang);
   const fmtDate = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
-  const name = (mid: string) => finance.names.get(mid) ?? '';
+  const name = (mid: string) => memberLabel(finance, mid, t);
   const total = expenses.reduce((s, e) => s + e.amountMinor, 0);
 
   const exportExcel = async () => {
     setBusy(true);
     try {
-      const blob = await buildWorkbook(group, members, expenses, settlements, lang);
+      const blob = await buildWorkbook(group, allMembers, expenses, settlements, lang);
       await shareOrDownload(blob, workbookFileName(group.name, now));
     } catch {
       toast.show({ message: t('report.exportFailed') });
@@ -5979,7 +6109,7 @@ export function useSettings(): UseSettings {
 ## app/src/ui/settle/RecordTransferDialog.tsx
 
 ```tsx
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, parseAmount } from '../../core/money';
 import type { Group, Id, Member } from '../../core/types';
@@ -5990,6 +6120,8 @@ import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/toastContext';
 
 const FORM_ID = 'record-transfer-form';
+/** Read at save time (in the submit handler, never during render). */
+const savedAt = (): number => Date.now();
 
 interface Props {
   open: boolean;
@@ -6001,20 +6133,22 @@ interface Props {
 
 export function RecordTransferDialog({ open, onClose, group, members, finance }: Props) {
   const { t } = useTranslation();
+  // Shared with the footer so the save button stays disabled while the write is in flight.
+  const [pending, setPending] = useState(false);
   return (
     <Sheet open={open} onClose={onClose} title={t('settle.recordTitle')}
-      footer={<RecordFooter />}>
-      <TransferFields group={group} members={members} finance={finance} onClose={onClose} />
+      footer={<RecordFooter pending={pending} />}>
+      <TransferFields group={group} members={members} finance={finance} onClose={onClose} onPending={setPending} />
     </Sheet>
   );
 }
 
-function RecordFooter() {
+function RecordFooter({ pending }: { pending: boolean }) {
   const { t } = useTranslation();
-  return <button type="submit" form={FORM_ID} className={primaryButtonClass}>{t('settle.recordSave')}</button>;
+  return <button type="submit" form={FORM_ID} disabled={pending} className={primaryButtonClass}>{t('settle.recordSave')}</button>;
 }
 
-function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'>) {
+function TransferFields({ group, members, finance, onClose, onPending }: Omit<Props, 'open'> & { onPending: (v: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
@@ -6025,6 +6159,7 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [confirmExcess, setConfirmExcess] = useState(false);
+  const pendingRef = useRef(false);
 
   const net = (id: Id) => finance.balances.find((b) => b.memberId === id)?.net ?? 0;
   const owedByFrom = Math.max(0, -net(fromId));
@@ -6032,6 +6167,7 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
   const amount = parseAmount(amountText, group.currency);
   const exceeds = amount !== null && (amount > owedByFrom || amount > dueToTo);
   const limit = Math.min(owedByFrom, dueToTo);
+  const echo = amount === null ? null : formatAmount(amount, group.currency, lang);
 
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setError(undefined); setConfirmExcess(false); };
 
@@ -6043,10 +6179,14 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
       setConfirmExcess(true);
       return;
     }
-    void repo.addSettlement({
-      groupId: group.id, fromId, toId, amountMinor: amount, occurredAt: Date.now(),
+    if (pendingRef.current) return; // a double tap must not record the transfer twice
+    pendingRef.current = true;
+    onPending(true);
+    repo.addSettlement({
+      groupId: group.id, fromId, toId, amountMinor: amount, occurredAt: savedAt(),
       ...(note.trim() !== '' ? { note: note.trim() } : {}),
-    }).then(onClose, () => toast.show({ message: t('settle.failed') }));
+    }).then(onClose, () => toast.show({ message: t('settle.failed') }))
+      .finally(() => { pendingRef.current = false; onPending(false); });
   };
 
   const select = (id: string, label: string, value: Id, set: (v: Id) => void) => (
@@ -6065,7 +6205,11 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
       <div>
         <label htmlFor="transfer-amount" className={labelClass}>{t('settle.amount')}</label>
         <input id="transfer-amount" className={inputClass} dir="ltr" inputMode="decimal" autoComplete="off"
-          value={amountText} onChange={(e) => edit(setAmountText)(e.target.value)} />
+          value={amountText} onChange={(e) => edit(setAmountText)(e.target.value)} aria-describedby="transfer-amount-echo" />
+        {/* Echo of the parsed amount, so "1,250" visibly reads as the amount that will be saved. */}
+        <p id="transfer-amount-echo" aria-live="polite" className="mt-1.5 min-h-5 text-sm text-muted">
+          {echo !== null && <span data-testid="amount-echo">{t('settle.amountEcho', { amount: echo })}</span>}
+        </p>
       </div>
       <div>
         <label htmlFor="transfer-note" className={labelClass}>{t('settle.note')}</label>
@@ -6088,13 +6232,13 @@ function TransferFields({ group, members, finance, onClose }: Omit<Props, 'open'
 ## app/src/ui/settle/SettleTab.tsx
 
 ```tsx
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount } from '../../core/money';
 import type { Transfer } from '../../core/settle';
 import type { Group, Member, Settlement } from '../../core/types';
 import { repo } from '../../data/repo';
-import type { Finance } from '../balances/finance';
+import { memberLabel, type Finance } from '../balances/finance';
 import { Avatar } from '../components/Avatar';
 import { Card } from '../components/Card';
 import { ghostButtonClass } from '../components/fields';
@@ -6117,13 +6261,22 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
   const [recording, setRecording] = useState(false);
-  const { transfers, names } = finance;
+  const { transfers } = finance;
+  const name = (id: string) => memberLabel(finance, id, t);
   const money = (n: number) => formatAmount(n, group.currency, lang);
   const fail = () => toast.show({ message: t('settle.failed') });
 
+  // In-flight guard: a double tap must not record the same transfer twice. The ref blocks the
+  // second tap synchronously; the state disables the button until the write settles.
+  const pendingRef = useRef(false);
+  const [pending, setPending] = useState(false);
   const markDone = (tr: Transfer) => {
-    void repo.addSettlement({ groupId: group.id, fromId: tr.fromId, toId: tr.toId, amountMinor: tr.amountMinor, occurredAt: Date.now() })
-      .catch(fail);
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    repo.addSettlement({ groupId: group.id, fromId: tr.fromId, toId: tr.toId, amountMinor: tr.amountMinor, occurredAt: Date.now() })
+      .catch(fail)
+      .finally(() => { pendingRef.current = false; setPending(false); });
   };
 
   const remove = (s: Settlement) => {
@@ -6151,14 +6304,14 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
             {transfers.map((tr) => (
               <StaggerItem key={`${tr.fromId}-${tr.toId}`}>
                 <Card data-testid="transfer-row" className="flex items-center gap-3 p-3.5">
-                  <Avatar name={names.get(tr.fromId) ?? ''} size="sm" />
+                  <Avatar name={name(tr.fromId)} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">
-                      {t('settle.transferLine', { from: names.get(tr.fromId) ?? '', to: names.get(tr.toId) ?? '' })}
+                      {t('settle.transferLine', { from: name(tr.fromId), to: name(tr.toId) })}
                     </span>
                     <span className="tabular block text-sm font-bold text-neg">{money(tr.amountMinor)}</span>
                   </span>
-                  <button type="button" className={ghostButtonClass} onClick={() => markDone(tr)}>{t('settle.done')}</button>
+                  <button type="button" className={ghostButtonClass} disabled={pending} onClick={() => markDone(tr)}>{t('settle.done')}</button>
                 </Card>
               </StaggerItem>
             ))}
@@ -6182,7 +6335,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
                 <Card data-testid="settlement-row" className="flex items-center gap-3 p-3.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">
-                      {t('settle.transferLine', { from: names.get(s.fromId) ?? '', to: names.get(s.toId) ?? '' })}
+                      {t('settle.transferLine', { from: name(s.fromId), to: name(s.toId) })}
                     </span>
                     <span className="block truncate text-xs text-muted">
                       {date.format(s.occurredAt)}{s.note ? ` · ${s.note}` : ''}
@@ -6536,6 +6689,14 @@ describe('computeBalances', () => {
     const ms = [...members.slice(0, 1), member('gone', 'x', 1, { deleted: true })];
     const bs = computeBalances(ms, [expense(0, 'hasan', 500, ['hasan'])], []);
     expect(bs).toEqual([{ memberId: 'hasan', paid: 500, share: 500, sent: 0, received: 0, net: 0 }]);
+  });
+
+  test('deleted member with activity is returned so nets still sum to zero', () => {
+    const ms = [member('hasan', 'حسن', 0), member('gone', 'x', 1, { deleted: true })];
+    const bs = computeBalances(ms, [expense(0, 'hasan', 1000, ['hasan', 'gone'])], []);
+    expect(bs.map((b) => b.memberId)).toEqual(['hasan', 'gone']);
+    expect(bs[1]).toEqual({ memberId: 'gone', paid: 0, share: 500, sent: 0, received: 0, net: -500 });
+    expect(bs.reduce((s, b) => s + b.net, 0)).toBe(0);
   });
 });
 
@@ -7038,11 +7199,44 @@ describe('groupSummaryMessage', () => {
 
 ```
 
+## app/tests/data/googleAuth.test.ts
+
+```ts
+// @vitest-environment jsdom
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const KEY = 'hesba.gtoken';
+const fresh = async () => {
+  vi.resetModules();
+  return import('../../src/data/googleAuth');
+};
+
+describe('Google token storage', () => {
+  beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
+
+  it('a token saved before a relaunch (localStorage) is still used while it has not expired', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ token: 'tok', exp: Date.now() + 30 * 60_000 }));
+    const { getToken } = await fresh();
+    await expect(getToken()).resolves.toBe('tok');
+  });
+
+  it('an expired token is rejected with 401 and removed from storage', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ token: 'old', exp: Date.now() - 1000 }));
+    const { getToken } = await fresh();
+    await expect(getToken()).rejects.toMatchObject({ status: 401 });
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+});
+
+```
+
 ## app/tests/data/repo.test.ts
 
 ```ts
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { defaultParticipants } from '../../src/core/membership';
 import { db } from '../../src/data/db';
 import {
   repo, normalizePhone, RepoError, changeBus, getDeviceId, getSetting, setSetting,
@@ -7112,20 +7306,37 @@ describe('members', () => {
     expect(a.phone).toBe('+96555551234');
     expect(b.phone).toBeUndefined();
   });
-  it("'fromStart' joins forAll expenses and uses group.createdAt", async () => {
+  it("'fromStart' joins forAll expenses and is present from the start (joinedAt 0)", async () => {
     const g = await repo.createGroup(G);
     const a = await repo.addMember(g.id, { name: 'A' }, 'now');
     const e1 = await repo.saveExpense(exp(g.id, a.id, [a.id]));
     const e2 = await repo.saveExpense(exp(g.id, a.id, [a.id], { forAll: false }));
     expect(await previewJoinFromStart(g.id)).toBe(1);
     const b = await repo.addMember(g.id, { name: 'B' }, 'fromStart');
-    expect(b.joinedAt).toBe(g.createdAt);
+    expect(b.joinedAt).toBe(0);
     const es = await listExpenses(g.id);
     const r1 = es.find((x) => x.id === e1.id)!;
     const r2 = es.find((x) => x.id === e2.id)!;
     expect(r1.participantIds).toContain(b.id);
     expect(r1.rev).toBe(2);
     expect(r2.participantIds).not.toContain(b.id);
+  });
+  it('a member added before any expense exists is present from the start (back-dated expenses include them)', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    expect([a.joinedAt, b.joinedAt]).toEqual([0, 0]);
+    const yesterday = Date.now() - 86_400_000;
+    expect(defaultParticipants(await listMembers(g.id), yesterday)).toEqual([a.id, b.id]);
+  });
+  it("'now' after an expense exists (even a deleted one) keeps the current time", async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, a.id, [a.id]));
+    await repo.deleteExpense(e.id);
+    const before = Date.now();
+    const c = await repo.addMember(g.id, { name: 'C' }, 'now');
+    expect(c.joinedAt).toBeGreaterThanOrEqual(before);
   });
   it('updateMember renames, normalizes phone and clears it when blank', async () => {
     const g = await repo.createGroup(G);
@@ -7289,6 +7500,7 @@ import { openDb, type HesbaDB } from '../../src/data/db';
 import { createDriveStore } from '../../src/data/drive';
 import { createRepo, type Repo } from '../../src/data/repo';
 import { createSync, isValidSnapshot, RemoteError, type RemoteStore } from '../../src/data/sync';
+import { loadFinance } from '../../src/ui/balances/finance';
 
 /** One in-memory "Drive file" shared by both devices; failures can be injected. */
 interface FakeStore {
@@ -7361,6 +7573,29 @@ describe('two devices', () => {
     }
     expect(sa.state$.get()).toBe('ok');
     expect(typeof (await A.getSetting<number>('lastSyncAt'))).toBe('number');
+  });
+
+  it('member deleted on A while B adds an expense with them: finance works on both and sums to 0', async () => {
+    const remote = fakeStore();
+    const sa = createSync(remote.store, A);
+    const sb = createSync(remote.store, B);
+    const g = await A.createGroup(G);
+    const p = await A.addMember(g.id, { name: 'P' }, 'now');
+    const x = await A.addMember(g.id, { name: 'X' }, 'now');
+    await sa.syncNow();
+    await sb.syncNow();
+    // Offline on both: A deletes X (no records on A), B records an expense that includes X.
+    await A.deleteMember(x.id);
+    await B.saveExpense({ groupId: g.id, payerId: p.id, participantIds: [p.id, x.id], amountMinor: 1000, description: 'd', category: 'food', occurredAt: Date.now(), forAll: true });
+    await sa.syncNow();
+    await sb.syncNow();
+    await sa.syncNow();
+    for (const r of [A, B]) {
+      const { finance } = await loadFinance(r, g.id);
+      expect(finance.balances.reduce((s, b) => s + b.net, 0)).toBe(0);
+      expect(finance.balances.find((b) => b.memberId === x.id)?.net).toBe(-500);
+      expect(finance.deletedIds.has(x.id)).toBe(true);
+    }
   });
 
   it('a newer edit is never overwritten by an older one', async () => {
@@ -7638,6 +7873,46 @@ test('backup export then import into a fresh browser context restores the data (
 
 ```
 
+## app/tests/e2e/deleted-member.spec.ts
+
+```ts
+import { expect, test } from '@playwright/test';
+
+/**
+ * Cross-device case: X was deleted on one device while another recorded an expense with X.
+ * After sync this device has a deleted member referenced by a live expense.
+ */
+test('a deleted member referenced by a synced expense shows with a marker and nothing crashes', async ({ page }) => {
+  await page.goto('./');
+  const groupId = await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    const g = await repo.createGroup({ name: 'رحلة', icon: '🏖️', color: '#ff5e7a', currency: 'KWD' });
+    const p = await repo.addMember(g.id, { name: 'حسن' }, 'now');
+    const x = await repo.addMember(g.id, { name: 'سامي' }, 'now');
+    await repo.saveExpense({ groupId: g.id, payerId: p.id, participantIds: [p.id, x.id], amountMinor: 10000, description: '', category: 'other', occurredAt: Date.now(), forAll: true });
+    const snap = await repo.exportSnapshot();
+    const m = snap.members.find((r) => r.id === x.id)!;
+    await repo.importSnapshot({ ...snap, members: [{ ...m, deleted: true, rev: m.rev + 1, updatedAt: m.updatedAt + 10 }] });
+    return g.id;
+  });
+
+  await page.evaluate((id) => { location.hash = `#/g/${id}/balances`; }, groupId);
+  await expect(page.getByTestId('balance-row')).toHaveCount(2);
+  await expect(page.getByTestId('deleted-marker')).toHaveText('محذوف');
+
+  await page.evaluate((id) => { location.hash = `#/g/${id}/settle`; }, groupId);
+  await expect(page.getByTestId('transfer-row')).toContainText('سامي (محذوف)');
+
+  await page.evaluate((id) => { location.hash = `#/g/${id}/members`; }, groupId);
+  await expect(page.getByTestId('member-row')).toHaveCount(1);
+
+  await page.evaluate((id) => { location.hash = `#/g/${id}/report`; }, groupId);
+  await expect(page.getByTestId('report')).toContainText('سامي (محذوف)');
+  await expect(page.getByTestId('route-error')).toHaveCount(0);
+});
+
+```
+
 ## app/tests/e2e/expenses.spec.ts
 
 ```ts
@@ -7722,6 +7997,24 @@ test('add a 120.000 expense for all, preview follows the participants, and it ca
   await expect(row).toHaveCount(1);
   const forAll = await page.evaluate(async () => (await window.__hesba.listExpenses(location.hash.split('/')[2]))[0].forAll);
   expect(forAll).toBe(false);
+});
+
+test('a back-dated expense (yesterday) defaults to everyone and is saved "for all"', async ({ page }) => {
+  const groupId = await seedGroup(page);
+  const sheet = await openAdd(page);
+  await sheet.getByLabel('المبلغ').fill('40');
+  const d = new Date(Date.now() - 86_400_000);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  await sheet.getByLabel(/التاريخ/).fill(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`);
+  for (const name of ['حسن', 'محمد', 'سارة', 'خالد']) await expect(sheet.getByRole('checkbox', { name })).toBeChecked();
+  await expect(sheet.getByTestId('share-row')).toHaveCount(4);
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  const saved = await page.evaluate(async (gid) => {
+    const [e] = await window.__hesba.listExpenses(gid);
+    return { forAll: e.forAll, n: e.participantIds.length, past: e.occurredAt < Date.now() - 3_600_000 };
+  }, groupId);
+  expect(saved).toEqual({ forAll: true, n: 4, past: true });
 });
 
 test('zero amount and no participants block saving', async ({ page }) => {
@@ -8342,6 +8635,39 @@ test('a partial transfer within what is owed saves without a warning', async ({ 
   await expect(page.getByTestId('transfer-row').first()).toContainText(amount('27.625'));
 });
 
+test('double-tapping "تم التحويل" records the settlement once', async ({ page }) => {
+  const groupId = await seedTrip(page);
+  await page.getByTestId('transfer-row').nth(0).getByRole('button', { name: 'تم التحويل' }).dblclick();
+  await expect(page.getByTestId('settlement-row')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(async (gid) => (await window.__hesba.listSettlements(gid)).map((s) => s.amountMinor), groupId);
+  expect(saved).toEqual([37625]);
+});
+
+test('double-tapping save in the record dialog records the transfer once', async ({ page }) => {
+  const groupId = await seedTrip(page);
+  await page.getByRole('button', { name: 'تسجيل تحويل' }).click();
+  const dlg = page.getByRole('dialog', { name: 'تسجيل تحويل' });
+  await dlg.getByLabel('من').selectOption({ label: 'علي' });
+  await dlg.getByLabel('إلى').selectOption({ label: 'حسن' });
+  await dlg.getByLabel('المبلغ').fill('10');
+  await dlg.getByRole('button', { name: 'حفظ' }).dblclick();
+  await expect(dlg).toBeHidden();
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(async (gid) => (await window.__hesba.listSettlements(gid)).map((s) => s.amountMinor), groupId);
+  expect(saved).toEqual([10000]);
+});
+
+test('the record dialog echoes the parsed amount under the input', async ({ page }) => {
+  await seedTrip(page);
+  await page.getByRole('button', { name: 'تسجيل تحويل' }).click();
+  const dlg = page.getByRole('dialog', { name: 'تسجيل تحويل' });
+  await dlg.getByLabel('المبلغ').fill('1,250');
+  await expect(dlg.getByTestId('amount-echo')).toContainText(amount('1.250'));
+  await dlg.getByLabel('المبلغ').fill('');
+  await expect(dlg.getByTestId('amount-echo')).toHaveCount(0);
+});
+
 test('everyone settled shows the friendly empty state', async ({ page }) => {
   await seedTrip(page);
   const rows = page.getByTestId('transfer-row');
@@ -8441,6 +8767,26 @@ describe('buildWorkbook', () => {
     const ms = wb.worksheets[3];
     expect(ms.rowCount).toBe(4);
     expect(ms.getRow(2).getCell(2).value).toBe('+96555551234');
+  });
+
+  it('a deleted member with activity (synced from another device) is listed with a marker and nets sum to 0', async () => {
+    const withX = [...expenses, ex('e4', 3, 'a', 1000, ['a', 'x'])];
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await (await buildWorkbook(group, members, withX, settlements, 'en')).arrayBuffer());
+    const bs = wb.worksheets[1];
+    const names = bs.getColumn(1).values.filter(Boolean);
+    expect(names).toContain('محذوف (deleted)');
+    const nets = [2, 3, 4, 5].map((r) => bs.getRow(r).getCell(6).value as number);
+    expect(nets.reduce((a, b) => a + b, 0)).toBeCloseTo(0, 9);
+    expect(wb.worksheets[3].rowCount).toBe(4); // still not in the Members sheet
+  });
+
+  it('a member who joined from the start (joinedAt 0) shows the group creation date', async () => {
+    const g = { ...group, createdAt: Date.UTC(2026, 0, 2, 12) };
+    const blob = await buildWorkbook(g, [mk('a', 'A', 0, { joinedAt: 0 })], [], [], 'en');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await blob.arrayBuffer());
+    expect((wb.worksheets[3].getRow(2).getCell(3).value as Date).getUTCFullYear()).toBe(2026);
   });
 
   it('uses 0.00 for 2-decimal and 0 for 0-decimal currencies', async () => {
