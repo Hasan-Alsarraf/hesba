@@ -4,6 +4,7 @@ import { StaggerItem, StaggerList } from '../components/StaggerList';
 import { Tabs } from '../components/Tabs';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
+import { PinSection } from './PinSection';
 import { SyncSection } from './SyncSection';
 import { useSettings } from './useSettings';
 
@@ -36,6 +37,9 @@ export function SettingsPage() {
         </StaggerItem>
         <StaggerItem>
           <SyncSection />
+        </StaggerItem>
+        <StaggerItem>
+          <PinSection />
         </StaggerItem>
       </StaggerList>
     </>

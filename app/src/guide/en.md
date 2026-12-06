@@ -1,0 +1,151 @@
+# User guide
+
+## Getting started and installing
+
+Hesba splits shared expenses equally between the members of a group, such as a trip or a get-together. It works offline and keeps your data on your device.
+
+### On iPhone (Safari)
+1. Open the app link in **Safari** (not another browser).
+2. Tap the **Share** button at the bottom of the screen.
+3. Choose **Add to Home Screen**, then **Add**.
+4. Open Hesba from its icon on the Home Screen; it runs full screen like an app.
+
+### On Windows (Edge or Chrome)
+1. Open the app link in **Edge**.
+2. Click the **Install app** icon in the address bar, or open the menu, then **Apps**, then **Install this site as an app**.
+3. Click **Install**. Hesba appears in the Start menu and on the desktop.
+
+After the first visit the app works even without internet.
+
+## Creating a group
+
+1. On the home page tap **New group**.
+2. Enter a name and choose an icon and a colour.
+3. Choose the **currency**. It is chosen once and cannot change after the first expense.
+4. Tap **Create**.
+
+Each group has three tabs: **Expenses**, **Balances** and **Settle up**. When the trip is over and settled you can **Archive group** from its edit screen; it stays saved in the Archived section.
+
+## Members
+
+Inside the group tap **Members**, then **Add member**. A name is required and a phone number is optional. If you enter a number without a country code, **+965** is added automatically.
+
+- **Joining from now or from the start:** if the group already has expenses, Hesba asks when you add someone. **From now** means they share new expenses only and nothing earlier changes. **From the start** adds them to earlier expenses that were recorded for everyone and recalculates their shares. Expenses assigned to specific people do not change. A confirmation screen shows how many expenses are affected before anything happens.
+- **Leaving:** nothing is erased. The member keeps all their balances and still appears in balances and settling up, but is no longer selected by default in new expenses. You can **Rejoin** them at any time.
+- **Deleting:** only allowed for a member with no expenses or transfers. If they have any, Hesba blocks it and suggests letting them leave instead.
+
+## Adding an expense
+
+Tap the floating **+** button inside the group.
+
+1. Enter the **amount** with the keypad. Arabic and English digits and the Arabic decimal mark are accepted, for example ١٢٫٥٠٠.
+2. Choose **who paid**. The payer does not have to be one of the participants: they may have paid for others.
+3. Write the **description** and choose a **category** (food, lodging, transport, fuel, groceries, activities, other).
+4. Choose the **participants**. All active members are selected by default; tap a name to remove it. Each person's share is previewed instantly.
+5. Adjust the **date and time** if needed, then **Save**.
+
+A zero or negative amount, or an expense with no participants, is rejected.
+
+To edit an expense, tap it in the list. **Delete expense** shows an **Undo** bar for a few seconds. If you edit an old expense after recording transfers, balances are recalculated and recorded transfers stay as they are, so only new transfers for the difference are suggested.
+
+## How the extra fils are shared
+
+All amounts are whole numbers of the currency's smallest unit (fils for Kuwaiti dinar), with no fractions, so the shares add up to the amount paid **to the last fils**.
+
+When an amount does not divide evenly by the number of participants, one or more fils are left over. Those are handed out **in rotation** based on the expense's number in the group, so the same person does not always bear the extra fils.
+
+**Example:** an expense of 10.000 KWD among 3 members (Ali, Sara and Omar, in join order):
+- The base share is 3.333 and one fils is left.
+- First expense: Ali gets the extra fils, so shares are 3.334, 3.333 and 3.333.
+- Second expense: Sara gets it. Third: Omar. Fourth: back to Ali, and so on.
+- The total is always exactly 10.000.
+
+If more than one fils is left, consecutive participants each get one, starting from the one whose turn it is.
+
+## Balances
+
+The **Balances** tab shows for each member what they **paid**, their **share** of the expenses, and the net, with a visual bar.
+
+- A **positive** net means they are owed money.
+- A **negative** net means they owe money.
+- The nets of all members always add up to zero.
+
+Net = paid − shares + received in transfers − sent in transfers. Balances are never stored; they are recalculated every time from the expenses and transfers, so they stay exact after any edit.
+
+## Settling up and recording a transfer
+
+The **Settle up** tab suggests the fewest transfers (never more than the number of members minus one) so that everyone ends up bearing exactly their own share, like "Ali sends Sara this amount".
+
+- After the money is actually transferred between people (outside the app) tap **Mark as done** to record it, and the balances update.
+- **Partial transfer:** tap **Record a transfer**, pick who sends and who receives, and enter an amount lower than the suggestion. What was paid is recorded and the rest stays suggested.
+- If the amount is more than what is owed, Hesba warns you and asks you to confirm the save. It is allowed but flagged.
+- Recorded transfers appear under **Completed transfers**, and you can delete one you recorded by mistake.
+
+## WhatsApp
+
+In the **Balances** tab each member has a **WhatsApp** button. It opens WhatsApp with a ready message in the app language: what they paid, their share, what they are owed or owe, and who to send money to. If the member has no phone number, WhatsApp opens so you can pick the contact yourself.
+
+The **Share summary** button prepares a general group message with the total, balances and suggested transfers.
+
+## Export: Excel and PDF
+
+Inside the group tap **Report**. It shows a formatted page of expenses, balances and transfers, with two buttons:
+
+- **Export Excel:** a workbook with sheets for expenses, balances, settling up and members, laid out right to left for Arabic.
+- **Save PDF:** opens the print dialog; choose to save as PDF.
+
+**On iPhone:** tap **Save PDF**, then share the page and choose **Print** or **Save to Files**. For the Excel file, share it and choose **Save to Files**.
+
+## Sync and backup
+
+Go to **Settings**, then **Sync and backup**.
+
+**Google Drive sync:** sign in with Google once on each device. Hesba keeps one file in a private hidden folder in your Drive; it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+
+- **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
+- Offline: everything works and syncing waits.
+- If the Google session ends you are asked to sign in again; your local data is safe.
+- If you clear browser data or switch devices, sign in with the same account and your data returns from Drive.
+
+**Manual backup:**
+- **Export full backup** saves all your data to a JSON file.
+- **Import backup** merges the file into your data the same way, and **never deletes anything**.
+
+## PIN lock
+
+Go to **Settings**, then **PIN lock**.
+
+- **Set a PIN:** 4 to 6 digits. It is asked when the app opens and after it has been in the background for 2 minutes or more.
+- **Change PIN** asks for the current PIN. **Remove PIN** asks for it too. **Lock now** locks immediately.
+- After 5 wrong tries a 30-second wait is added, growing with further mistakes.
+- The PIN is stored hashed on the device, not as text. It is a **screen lock, not encryption of the data**.
+
+**Forgot your PIN?** Tap "Forgot PIN" on the lock screen:
+- If Google sync is on for this device: sign in with Google again and the PIN is cleared. Your data stays as it is.
+- If it is not: the only way to reset is to **delete all data on this device**. A clear warning is shown and you must type a confirmation word. Only do this if you have a backup or your data is in Drive.
+
+## Frequently asked questions
+
+### Does it work without internet?
+Yes. Recording expenses and all calculations work offline. Only sync waits for a connection.
+
+### Can anyone see my data?
+No. It lives on your device and in a private folder in your own Drive. Hesba has no server, and no tracking or analytics.
+
+### One fils looks off. Is that a bug?
+No. The extra fils is rotated between participants and the shares always add up to the exact amount. See "How the extra fils are shared".
+
+### I added someone late. How do I fix earlier expenses?
+Choose **From the start** so they join earlier expenses recorded for everyone, or **From now** for new ones only.
+
+### A member left. Are their balances lost?
+No. They keep everything they are owed or owe and still appear in settling up; they are only left out of new expenses.
+
+### I want to change the group's currency
+That is not possible after the first expense. Create a new group with the currency you need.
+
+### I cannot delete a member
+Deleting is only allowed for someone with no expenses or transfers. Use **Leave** instead.
+
+### I changed device or lost my data
+Sign in with the same Google account in **Settings** and your data returns. Or import the backup you exported.

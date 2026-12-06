@@ -1,10 +1,11 @@
 import { MotionConfig } from 'motion/react';
 import { createHashRouter, Navigate, RouterProvider } from 'react-router';
+import { LockGate } from './lock/LockGate';
 import { ToastProvider } from './components/Toast';
 import { GroupsPage } from './groups/GroupsPage';
 import { MembersPage } from './members/MembersPage';
 import { GroupPage } from './pages/GroupPage';
-import { GuidePage } from './pages/GuidePage';
+import { GuidePage } from '../guide/GuidePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ReportPage } from './report/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
@@ -34,7 +35,9 @@ export default function App() {
     // reducedMotion="user": transforms are skipped when the device asks for reduced motion.
     <MotionConfig reducedMotion="user">
       <ToastProvider>
-        <RouterProvider router={router} />
+        <LockGate>
+          <RouterProvider router={router} />
+        </LockGate>
       </ToastProvider>
     </MotionConfig>
   );

@@ -96,7 +96,8 @@
   },
   "guide": {
     "title": "User guide",
-    "intro": "A short guide to using Hesba will appear here."
+    "subtitle": "Everything you need, step by step",
+    "contents": "Contents"
   },
   "settings": {
     "title": "Settings",
@@ -246,5 +247,48 @@
       "amount": "Enter a valid amount above zero",
       "sameMember": "Pick two different members"
     }
+  },
+  "lock": {
+    "title": "Hesba is locked",
+    "entered": "{{count}} digits entered",
+    "unlock": "Unlock",
+    "wrong": "Wrong PIN",
+    "delayed": "Too many wrong tries. Try again in {{seconds}} seconds.",
+    "forgot": "Forgot PIN?",
+    "backToPin": "Back",
+    "resetGoogle": "Sign in with Google on this device to remove the PIN. Your data will not change.",
+    "signInReset": "Sign in with Google and remove PIN",
+    "googleFailed": "Sign-in failed. Please try again.",
+    "wipeWarning": "Warning: without Google sync the PIN can only be removed by permanently deleting all Hesba data on this device (groups, expenses and transfers). If you have no backup or data in Drive, you will not be able to get it back.",
+    "wipeContinue": "I understand, continue",
+    "wipeWord": "DELETE",
+    "wipeType": "To confirm, type the word: {{word}}",
+    "wipeConfirm": "Delete all data and remove PIN",
+    "wipeFailed": "Could not delete the data. Please try again."
+  },
+  "pin": {
+    "title": "PIN lock",
+    "on": "Lock is on: the PIN is asked when the app opens and after 2 minutes in the background.",
+    "off": "Off. Require a PIN to open the app on this device.",
+    "set": "Set a PIN",
+    "change": "Change PIN",
+    "remove": "Remove PIN",
+    "lockNow": "Lock now",
+    "note": "The PIN is a screen lock on this device, not encryption of the data.",
+    "setTitle": "Set a PIN",
+    "changeTitle": "Change PIN",
+    "removeTitle": "Remove PIN",
+    "current": "Current PIN",
+    "new": "New PIN",
+    "again": "Repeat the new PIN",
+    "rule": "4 to 6 digits.",
+    "save": "Save",
+    "invalid": "The PIN must be 4 to 6 digits",
+    "mismatch": "The two PINs do not match",
+    "wrongCurrent": "The current PIN is wrong",
+    "failed": "Could not save. Please try again.",
+    "setDone": "PIN set",
+    "changeDone": "PIN changed",
+    "removeDone": "PIN removed"
   }
 }
