@@ -5,6 +5,7 @@ import { openDb, type HesbaDB } from '../../src/data/db';
 import { createDriveStore } from '../../src/data/drive';
 import { createRepo, type Repo } from '../../src/data/repo';
 import { createSync, isValidSnapshot, RemoteError, type RemoteStore } from '../../src/data/sync';
+import { loadFinance } from '../../src/ui/balances/finance';
 
 /** One in-memory "Drive file" shared by both devices; failures can be injected. */
 interface FakeStore {
@@ -77,6 +78,29 @@ describe('two devices', () => {
     }
     expect(sa.state$.get()).toBe('ok');
     expect(typeof (await A.getSetting<number>('lastSyncAt'))).toBe('number');
+  });
+
+  it('member deleted on A while B adds an expense with them: finance works on both and sums to 0', async () => {
+    const remote = fakeStore();
+    const sa = createSync(remote.store, A);
+    const sb = createSync(remote.store, B);
+    const g = await A.createGroup(G);
+    const p = await A.addMember(g.id, { name: 'P' }, 'now');
+    const x = await A.addMember(g.id, { name: 'X' }, 'now');
+    await sa.syncNow();
+    await sb.syncNow();
+    // Offline on both: A deletes X (no records on A), B records an expense that includes X.
+    await A.deleteMember(x.id);
+    await B.saveExpense({ groupId: g.id, payerId: p.id, participantIds: [p.id, x.id], amountMinor: 1000, description: 'd', category: 'food', occurredAt: Date.now(), forAll: true });
+    await sa.syncNow();
+    await sb.syncNow();
+    await sa.syncNow();
+    for (const r of [A, B]) {
+      const { finance } = await loadFinance(r, g.id);
+      expect(finance.balances.reduce((s, b) => s + b.net, 0)).toBe(0);
+      expect(finance.balances.find((b) => b.memberId === x.id)?.net).toBe(-500);
+      expect(finance.deletedIds.has(x.id)).toBe(true);
+    }
   });
 
   it('a newer edit is never overwritten by an older one', async () => {

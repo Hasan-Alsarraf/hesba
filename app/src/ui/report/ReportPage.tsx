@@ -4,8 +4,8 @@ import { useParams } from 'react-router';
 import { formatAmount } from '../../core/money';
 import { buildWorkbook, workbookFileName } from '../../export/excel';
 import { shareOrDownload } from '../../export/download';
-import { getGroup, listExpenses, listMembers, listSettlements } from '../../data/repo';
-import { deriveFinance } from '../balances/finance';
+import { getGroup, repo } from '../../data/repo';
+import { loadFinance, memberLabel } from '../balances/finance';
 import { ghostButtonClass, primaryButtonClass } from '../components/fields';
 import { useToast } from '../components/toastContext';
 import { emojiOf } from '../expenses/categories';
@@ -23,28 +23,22 @@ export function ReportPage() {
   const data = useLive(async () => {
     const group = await getGroup(id);
     if (!group || group.deleted) return null;
-    return {
-      group,
-      members: await listMembers(id),
-      expenses: await listExpenses(id),
-      settlements: await listSettlements(id),
-    };
+    return { group, ...(await loadFinance(repo, id)) };
   }, [id]);
 
   if (data === undefined) return <Placeholder text={t('report.loading')} />;
   if (data === null) return <Placeholder text={t('group.notFound')} />;
 
-  const { group, members, expenses, settlements } = data;
-  const finance = deriveFinance(members, expenses, settlements);
+  const { group, allMembers, expenses, settlements, finance } = data;
   const money = (n: number) => formatAmount(n, group.currency, lang);
   const fmtDate = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
-  const name = (mid: string) => finance.names.get(mid) ?? '';
+  const name = (mid: string) => memberLabel(finance, mid, t);
   const total = expenses.reduce((s, e) => s + e.amountMinor, 0);
 
   const exportExcel = async () => {
     setBusy(true);
     try {
-      const blob = await buildWorkbook(group, members, expenses, settlements, lang);
+      const blob = await buildWorkbook(group, allMembers, expenses, settlements, lang);
       await shareOrDownload(blob, workbookFileName(group.name, now));
     } catch {
       toast.show({ message: t('report.exportFailed') });

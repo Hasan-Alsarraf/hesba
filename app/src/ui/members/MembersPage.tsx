@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { memberMessage, waLink } from '../../core/whatsapp';
-import { deriveFinance, openWhatsApp } from '../balances/finance';
+import { loadFinance, openWhatsApp } from '../balances/finance';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
-  getGroup, listExpenses, listMembers, listSettlements, previewJoinFromStart, repo, RepoError,
+  getGroup, previewJoinFromStart, repo, RepoError,
 } from '../../data/repo';
 import type { Member } from '../../core/types';
 import { Avatar } from '../components/Avatar';
@@ -27,9 +27,7 @@ export function MembersPage() {
   const data = useLive(async () => {
     const group = await getGroup(id);
     if (!group || group.deleted) return null;
-    const members = await listMembers(id);
-    const expenses = await listExpenses(id);
-    const finance = deriveFinance(members, expenses, await listSettlements(id));
+    const { members, expenses, finance } = await loadFinance(repo, id);
     return { group, members, expenseCount: expenses.length, finance };
   }, [id]);
 

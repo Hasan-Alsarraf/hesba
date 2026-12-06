@@ -130,4 +130,12 @@ describe('computeBalances', () => {
     const bs = computeBalances(ms, [expense(0, 'hasan', 500, ['hasan'])], []);
     expect(bs).toEqual([{ memberId: 'hasan', paid: 500, share: 500, sent: 0, received: 0, net: 0 }]);
   });
+
+  test('deleted member with activity is returned so nets still sum to zero', () => {
+    const ms = [member('hasan', 'حسن', 0), member('gone', 'x', 1, { deleted: true })];
+    const bs = computeBalances(ms, [expense(0, 'hasan', 1000, ['hasan', 'gone'])], []);
+    expect(bs.map((b) => b.memberId)).toEqual(['hasan', 'gone']);
+    expect(bs[1]).toEqual({ memberId: 'gone', paid: 0, share: 500, sent: 0, received: 0, net: -500 });
+    expect(bs.reduce((s, b) => s + b.net, 0)).toBe(0);
+  });
 });

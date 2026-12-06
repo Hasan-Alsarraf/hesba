@@ -7,8 +7,9 @@ export interface MemberBalance { memberId: Id; paid: number; share: number; sent
  * Balances derived from expenses and settlements (never stored).
  * net = paid - share + sent - received  (positive = is owed, negative = owes).
  * Members are ordered by joinOrder; members who left keep their balances.
- * Deleted expenses/settlements are ignored; deleted members are not returned
- * (but still take part in the split order so their old records stay valid).
+ * Deleted expenses/settlements are ignored. Pass deleted members too: they take part in the
+ * split order so their records stay valid, and a deleted member who still has activity
+ * (e.g. an expense recorded offline on another device) is returned so nets still sum to 0.
  */
 export function computeBalances(members: Member[], expenses: Expense[], settlements: Settlement[]): MemberBalance[] {
   const sorted = [...members].sort((a, b) => a.joinOrder - b.joinOrder);
@@ -35,8 +36,8 @@ export function computeBalances(members: Member[], expenses: Expense[], settleme
   const live = new Set(sorted.filter((m) => !m.deleted).map((m) => m.id));
   const out: MemberBalance[] = [];
   for (const id of memberOrder) {
-    if (!live.has(id)) continue;
     const b = get(id);
+    if (!live.has(id) && b.paid === 0 && b.share === 0 && b.sent === 0 && b.received === 0) continue;
     b.net = b.paid - b.share + b.sent - b.received;
     out.push(b);
   }

@@ -4,7 +4,7 @@ import { formatAmount } from '../../core/money';
 import type { Transfer } from '../../core/settle';
 import type { Group, Member, Settlement } from '../../core/types';
 import { repo } from '../../data/repo';
-import type { Finance } from '../balances/finance';
+import { memberLabel, type Finance } from '../balances/finance';
 import { Avatar } from '../components/Avatar';
 import { Card } from '../components/Card';
 import { ghostButtonClass } from '../components/fields';
@@ -27,7 +27,8 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
   const toast = useToast();
   const lang = i18n.language === 'en' ? 'en' : 'ar';
   const [recording, setRecording] = useState(false);
-  const { transfers, names } = finance;
+  const { transfers } = finance;
+  const name = (id: string) => memberLabel(finance, id, t);
   const money = (n: number) => formatAmount(n, group.currency, lang);
   const fail = () => toast.show({ message: t('settle.failed') });
 
@@ -61,10 +62,10 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
             {transfers.map((tr) => (
               <StaggerItem key={`${tr.fromId}-${tr.toId}`}>
                 <Card data-testid="transfer-row" className="flex items-center gap-3 p-3.5">
-                  <Avatar name={names.get(tr.fromId) ?? ''} size="sm" />
+                  <Avatar name={name(tr.fromId)} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">
-                      {t('settle.transferLine', { from: names.get(tr.fromId) ?? '', to: names.get(tr.toId) ?? '' })}
+                      {t('settle.transferLine', { from: name(tr.fromId), to: name(tr.toId) })}
                     </span>
                     <span className="tabular block text-sm font-bold text-neg">{money(tr.amountMinor)}</span>
                   </span>
@@ -92,7 +93,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
                 <Card data-testid="settlement-row" className="flex items-center gap-3 p-3.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">
-                      {t('settle.transferLine', { from: names.get(s.fromId) ?? '', to: names.get(s.toId) ?? '' })}
+                      {t('settle.transferLine', { from: name(s.fromId), to: name(s.toId) })}
                     </span>
                     <span className="block truncate text-xs text-muted">
                       {date.format(s.occurredAt)}{s.note ? ` · ${s.note}` : ''}

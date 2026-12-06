@@ -33,15 +33,19 @@ export function BalancesTab({ group, members, finance }: BalancesTabProps) {
         {balances.map((b) => {
           const m = byId.get(b.memberId);
           const name = names.get(b.memberId) ?? '';
+          const deleted = finance.deletedIds.has(b.memberId);
           const pct = max > 0 ? (Math.abs(b.net) / max) * 100 : 0;
           const tone = b.net > 0 ? 'text-pos' : b.net < 0 ? 'text-neg' : 'text-muted';
           return (
             <StaggerItem key={b.memberId}>
               <Card data-testid="balance-row" className="grid gap-3">
                 <div className="flex items-center gap-3">
-                  <Avatar name={name} muted={m?.leftAt !== undefined} />
+                  <Avatar name={name} muted={deleted || m?.leftAt !== undefined} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{name}</p>
+                    <p className="flex items-center gap-2 font-semibold">
+                      <span className="truncate">{name}</span>
+                      {deleted && <span data-testid="deleted-marker" className="shrink-0 rounded-full border border-line bg-card-2 px-2 py-0.5 text-xs font-semibold text-muted">{t('members.deleted')}</span>}
+                    </p>
                     <p className="text-xs text-muted">
                       {t('balances.paid')} <span className="tabular">{money(b.paid)}</span> · {t('balances.share')} <span className="tabular">{money(b.share)}</span>
                     </p>

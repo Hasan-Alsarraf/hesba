@@ -63,6 +63,26 @@ describe('buildWorkbook', () => {
     expect(ms.getRow(2).getCell(2).value).toBe('+96555551234');
   });
 
+  it('a deleted member with activity (synced from another device) is listed with a marker and nets sum to 0', async () => {
+    const withX = [...expenses, ex('e4', 3, 'a', 1000, ['a', 'x'])];
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await (await buildWorkbook(group, members, withX, settlements, 'en')).arrayBuffer());
+    const bs = wb.worksheets[1];
+    const names = bs.getColumn(1).values.filter(Boolean);
+    expect(names).toContain('محذوف (deleted)');
+    const nets = [2, 3, 4, 5].map((r) => bs.getRow(r).getCell(6).value as number);
+    expect(nets.reduce((a, b) => a + b, 0)).toBeCloseTo(0, 9);
+    expect(wb.worksheets[3].rowCount).toBe(4); // still not in the Members sheet
+  });
+
+  it('a member who joined from the start (joinedAt 0) shows the group creation date', async () => {
+    const g = { ...group, createdAt: Date.UTC(2026, 0, 2, 12) };
+    const blob = await buildWorkbook(g, [mk('a', 'A', 0, { joinedAt: 0 })], [], [], 'en');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await blob.arrayBuffer());
+    expect((wb.worksheets[3].getRow(2).getCell(3).value as Date).getUTCFullYear()).toBe(2026);
+  });
+
   it('uses 0.00 for 2-decimal and 0 for 0-decimal currencies', async () => {
     expect((await load('en', { ...group, currency: 'USD' })).worksheets[0].getRow(2).getCell(5).numFmt).toBe('0.00');
     const jpy = (await load('en', { ...group, currency: 'JPY' })).worksheets[0].getRow(2).getCell(5);

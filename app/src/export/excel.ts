@@ -12,7 +12,7 @@ const L = {
     participants: 'المشاركون', forAll: 'للجميع', yes: 'نعم', no: 'لا', total: 'الإجمالي',
     member: 'الفرد', paid: 'دفع', share: 'نصيبه', sent: 'حوّل', received: 'استلم', net: 'الصافي',
     suggested: 'التحويلات المقترحة', completed: 'تحويلات تمت', from: 'من', to: 'إلى', note: 'ملاحظة',
-    name: 'الاسم', phone: 'الهاتف', joined: 'تاريخ الانضمام', left: 'تاريخ المغادرة',
+    name: 'الاسم', phone: 'الهاتف', joined: 'تاريخ الانضمام', left: 'تاريخ المغادرة', deleted: 'محذوف',
     categories: { food: 'الطعام', lodging: 'السكن', transport: 'المواصلات', fuel: 'الوقود', groceries: 'التموين', activities: 'الأنشطة', other: 'أخرى' } as Record<Category, string>,
   },
   en: {
@@ -21,7 +21,7 @@ const L = {
     participants: 'Participants', forAll: 'For all', yes: 'Yes', no: 'No', total: 'Total',
     member: 'Member', paid: 'Paid', share: 'Share', sent: 'Sent', received: 'Received', net: 'Net',
     suggested: 'Suggested transfers', completed: 'Completed settlements', from: 'From', to: 'To', note: 'Note',
-    name: 'Name', phone: 'Phone', joined: 'Joined', left: 'Left',
+    name: 'Name', phone: 'Phone', joined: 'Joined', left: 'Left', deleted: 'deleted',
     categories: { food: 'Food', lodging: 'Lodging', transport: 'Transport', fuel: 'Fuel', groceries: 'Groceries', activities: 'Activities', other: 'Other' } as Record<Category, string>,
   },
 } as const;
@@ -58,7 +58,10 @@ export async function buildWorkbook(
   const liveSettlements = settlements.filter((s) => !s.deleted);
   const liveMembers = members.filter((m) => !m.deleted);
   const finance = deriveFinance(members, liveExpenses, liveSettlements);
-  const nameOf = (id: string) => finance.names.get(id) ?? '';
+  const nameOf = (id: string) => {
+    const n = finance.names.get(id) ?? '';
+    return finance.deletedIds.has(id) ? `${n} (${l.deleted})` : n;
+  };
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Hesba';
@@ -133,7 +136,8 @@ export async function buildWorkbook(
   boldRow(ms, 1);
   widths(ms, [24, 18, 18, 18]);
   for (const m of liveMembers) {
-    ms.addRow([m.name, m.phone ?? '', wallClock(m.joinedAt), m.leftAt === undefined ? '' : wallClock(m.leftAt)]);
+    // joinedAt 0 means "from the start of the trip": show the group's creation date.
+    ms.addRow([m.name, m.phone ?? '', wallClock(Math.max(m.joinedAt, group.createdAt)), m.leftAt === undefined ? '' : wallClock(m.leftAt)]);
   }
   ms.getColumn(3).numFmt = DATE_FMT;
   ms.getColumn(4).numFmt = DATE_FMT;

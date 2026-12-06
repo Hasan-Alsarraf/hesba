@@ -33,9 +33,11 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   }, [id]);
   const hasExpenses = useLive(async () => await isCurrencyLocked(id), [id]) ?? false;
   const data = useLive(async () => {
-    const members = await listMembers(id);
+    const allMembers = await listMembers(id, { includeDeleted: true });
+    const members = allMembers.filter((m) => !m.deleted);
     return {
       members,
+      allMembers,
       all: await listExpenses(id, { includeDeleted: true }),
       settlements: await listSettlements(id),
       headcount: activeMembers(members, Date.now()).length,
@@ -50,7 +52,7 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   const expenses = data?.all.filter((e) => !e.deleted);
   const total = expenses?.reduce((sum, e) => sum + e.amountMinor, 0);
   const headcount = data?.headcount ?? 0;
-  const finance = data && expenses ? deriveFinance(data.members, expenses, data.settlements) : undefined;
+  const finance = data && expenses ? deriveFinance(data.allMembers, expenses, data.settlements) : undefined;
   const money = (minor: number | undefined) => (group && minor !== undefined ? formatAmount(minor, group.currency, lang) : '—');
 
   return (

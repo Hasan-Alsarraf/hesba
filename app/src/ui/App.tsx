@@ -7,6 +7,7 @@ import { MembersPage } from './members/MembersPage';
 import { GroupPage } from './pages/GroupPage';
 import { GuidePage } from '../guide/GuidePage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { RouteErrorPage } from './pages/RouteErrorPage';
 import { ReportPage } from './report/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
@@ -15,6 +16,7 @@ const router = createHashRouter([
   {
     path: '/',
     element: <Shell />,
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <GroupsPage /> },
       { path: 'g/:id', element: <Navigate to="expenses" replace /> },
