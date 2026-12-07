@@ -55,7 +55,7 @@ test('add a 120.000 expense for all, preview follows the participants, and it ca
   await expect(row).toContainText('غداء المطعم');
   await expect(row).toContainText('حسن');
   await expect(row).toContainText(amount('120.000'));
-  // Top card: total and the approximate share per person (120 / 4).
+  // Top card: total and the exact share per person (120 / 4).
   await expect(page.getByTestId('group-total')).toContainText(amount('120.000'));
   await expect(page.getByTestId('group-per-person')).toContainText(amount('30.000'));
 
@@ -209,4 +209,32 @@ test('Arabic digits with the Arabic decimal mark are accepted, and the keypad ty
   await expect(pad).toBeHidden();
   const second = await page.evaluate(async (gid) => (await window.__hesba.listExpenses(gid))[1].amountMinor, groupId);
   expect(second).toBe(7200);
+});
+
+test('the top card shows the exact range when shares differ by a remainder', async ({ page }) => {
+  await seedGroup(page, ['حسن', 'محمد', 'سارة']);
+  const sheet = await openAdd(page);
+  await sheet.getByLabel('المبلغ').fill('10');
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  // 10.000 / 3 = 3.334 + 3.333 + 3.333: no rounding, the exact smallest and largest share.
+  await expect(page.getByTestId('group-per-person')).toHaveText(/3\.333 د\.ك – 3\.334 د\.ك/);
+});
+
+test('deleting a group asks first, then removes it and everything in it', async ({ page }) => {
+  const groupId = await seedGroup(page);
+  await page.getByRole('button', { name: 'تعديل المجموعة' }).click();
+  await page.getByRole('button', { name: 'حذف المجموعة' }).click();
+  // Cancel keeps it.
+  await page.getByRole('button', { name: 'إلغاء' }).click();
+  await page.getByRole('button', { name: 'حذف المجموعة' }).click();
+  await page.getByRole('button', { name: 'نعم، احذف المجموعة' }).click();
+
+  await expect(page.getByRole('heading', { name: 'مجموعاتي' })).toBeVisible();
+  await expect(page.getByText('رحلة الشاليه')).toHaveCount(0);
+  const left = await page.evaluate(async (gid) => ({
+    groups: (await window.__hesba.listGroups()).length,
+    members: (await window.__hesba.listMembers(gid)).length,
+  }), groupId);
+  expect(left).toEqual({ groups: 0, members: 0 });
 });

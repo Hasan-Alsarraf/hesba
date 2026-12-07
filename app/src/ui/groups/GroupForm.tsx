@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { repo, RepoError } from '../../data/repo';
 import type { Group } from '../../core/types';
 import { inputClass, labelClass, primaryButtonClass } from '../components/fields';
@@ -35,6 +36,8 @@ function GroupFields({ onClose, group, hasExpenses = false, onCreated }: GroupFo
   const [color, setColor] = useState(group?.color ?? GROUP_COLORS[0]);
   const [currency, setCurrency] = useState(group?.currency ?? 'KWD');
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const navigate = useNavigate();
   const [shakeRef, shake] = useShake<HTMLInputElement>();
   const names = new Intl.DisplayNames(i18n.language, { type: 'currency' });
   const locked = Boolean(group) && hasExpenses;
@@ -64,6 +67,13 @@ function GroupFields({ onClose, group, hasExpenses = false, onCreated }: GroupFo
     if (!group) return;
     await repo.updateGroup(group.id, { archivedAt: group.archivedAt ? undefined : Date.now() });
     onClose();
+  };
+
+  const deleteGroup = async () => {
+    if (!group) return;
+    await repo.deleteGroup(group.id);
+    onClose();
+    navigate('/', { replace: true });
   };
 
   return (
@@ -119,6 +129,27 @@ function GroupFields({ onClose, group, hasExpenses = false, onCreated }: GroupFo
             {group.archivedAt ? t('groupForm.unarchive') : t('groupForm.archive')}
           </button>
           <p className="mt-1.5 text-xs text-muted">{t('groupForm.archiveHint')}</p>
+
+          {!confirmDelete ? (
+            <button type="button" onClick={() => setConfirmDelete(true)}
+              className="mt-4 w-full rounded-2xl border border-neg/40 px-5 py-3 font-semibold text-neg transition-colors hover:bg-neg/10">
+              {t('groupForm.delete')}
+            </button>
+          ) : (
+            <div role="alert" className="mt-4 rounded-2xl border border-neg/40 bg-neg/5 p-4">
+              <p className="text-sm text-ink">{t('groupForm.deleteConfirmText', { name: group.name })}</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => void deleteGroup()}
+                  className="flex-1 rounded-xl bg-neg px-4 py-2.5 font-semibold text-white">
+                  {t('groupForm.deleteConfirm')}
+                </button>
+                <button type="button" onClick={() => setConfirmDelete(false)}
+                  className="rounded-xl border border-line px-4 py-2.5 font-medium">
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </form>

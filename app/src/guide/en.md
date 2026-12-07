@@ -46,7 +46,7 @@ Tap the floating **+** button inside the group.
 
 A zero or negative amount, or an expense with no participants, is rejected.
 
-To edit an expense, tap it in the list. **Delete expense** shows an **Undo** bar for a few seconds. If you edit an old expense after recording transfers, balances are recalculated and recorded transfers stay as they are, so only new transfers for the difference are suggested.
+To edit an expense, tap it in the list. **Delete expense** shows an **Undo** bar for a few seconds. If you edit an old expense after recording transfers, balances are recalculated and recorded transfers stay as they are, so only new transfers for the difference are needed.
 
 ## How the extra fils are shared
 
@@ -77,7 +77,7 @@ Net = paid − shares + sent to others − received from others. In plain terms:
 The **Settle up** tab suggests the fewest transfers (never more than the number of members minus one) so that everyone ends up bearing exactly their own share, like "Ali sends Sara this amount".
 
 - After the money is actually transferred between people (outside the app) tap **Mark as done** to record it, and the balances update.
-- **Partial transfer:** tap **Record a transfer**, pick who sends and who receives, and enter an amount lower than the suggestion. What was paid is recorded and the rest stays suggested.
+- **Partial transfer:** tap **Record a transfer**, pick who sends and who receives, and enter an amount lower than what is owed. What was paid is recorded and the rest stays owed.
 - If the amount is more than what is owed, Hesba warns you and asks you to confirm the save. It is allowed but flagged.
 - Recorded transfers appear under **Completed transfers**, and you can delete one you recorded by mistake.
 
@@ -85,7 +85,7 @@ The **Settle up** tab suggests the fewest transfers (never more than the number 
 
 In the **Balances** tab each member has a **WhatsApp** button. It opens WhatsApp with a ready message in the app language: what they paid, their share, what they are owed or owe, and who to send money to. If the member has no phone number, WhatsApp opens so you can pick the contact yourself.
 
-The **Share summary** button prepares a general group message with the total, balances and suggested transfers.
+The **Share summary** button prepares a general group message with the total, balances and the transfers to settle up.
 
 ## Export: Excel and PDF
 

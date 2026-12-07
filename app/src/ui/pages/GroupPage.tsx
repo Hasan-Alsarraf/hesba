@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { activeMembers } from '../../core/membership';
 import { formatAmount } from '../../core/money';
 import type { Expense } from '../../core/types';
 import { getGroup, isCurrencyLocked, listExpenses, listMembers, listSettlements } from '../../data/repo';
@@ -40,7 +39,6 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
       allMembers,
       all: await listExpenses(id, { includeDeleted: true }),
       settlements: await listSettlements(id),
-      headcount: activeMembers(members, Date.now()).length,
     };
   }, [id]);
   const [sheet, setSheet] = useState<{ open: boolean; expense?: Expense }>({ open: false });
@@ -51,8 +49,12 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   const lang = i18n.language === 'en' ? 'en' : 'ar';
   const expenses = data?.all.filter((e) => !e.deleted);
   const total = expenses?.reduce((sum, e) => sum + e.amountMinor, 0);
-  const headcount = data?.headcount ?? 0;
   const finance = data && expenses ? deriveFinance(data.allMembers, expenses, data.settlements) : undefined;
+  // Exact shares (to the smallest unit). One value when everyone's share is equal, else the exact range.
+  const shares = finance?.balances.map((b) => b.share).filter((s) => s > 0) ?? [];
+  const minShare = shares.length ? Math.min(...shares) : undefined;
+  const maxShare = shares.length ? Math.max(...shares) : undefined;
+  const sameShare = minShare === maxShare;
   const money = (minor: number | undefined) => (group && minor !== undefined ? formatAmount(minor, group.currency, lang) : '—');
 
   return (
@@ -75,9 +77,9 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
             <dd data-testid="group-total" className="tabular mt-0.5 text-2xl font-bold">{money(total)}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium opacity-75">{t('group.perPerson')}</dt>
-            <dd data-testid="group-per-person" className="tabular mt-0.5 text-2xl font-bold">
-              {total !== undefined && headcount > 0 ? money(Math.round(total / headcount)) : '—'}
+            <dt className="text-xs font-medium opacity-75">{sameShare ? t('group.perPerson') : t('group.perPersonVaries')}</dt>
+            <dd data-testid="group-per-person" className={`tabular mt-0.5 font-bold ${sameShare ? 'text-2xl' : 'text-base leading-snug'}`}>
+              {minShare === undefined ? '—' : sameShare ? money(minShare) : <bdi>{money(minShare)} – {money(maxShare)}</bdi>}
             </dd>
           </div>
         </dl>

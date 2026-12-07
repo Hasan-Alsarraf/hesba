@@ -60,7 +60,9 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
   return (
     <div className="grid gap-6">
       <section aria-label={t('settle.suggested')}>
-        <h3 className="mb-2 px-1 text-sm font-medium text-muted">{t('settle.suggested')}</h3>
+        <h3 className="px-1 text-sm font-medium text-muted">{t('settle.suggested')}</h3>
+        {transfers.length > 0 && <p className="mb-2 px-1 text-xs text-muted">{t('settle.exactHint')}</p>}
+        {transfers.length === 0 && <div className="mb-2" />}
         {transfers.length === 0 ? (
           <div data-testid="all-settled">
             <Placeholder text={t('settle.allSettled')} />

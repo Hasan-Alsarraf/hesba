@@ -1,3 +1,4 @@
+import type { Table } from 'dexie';
 import type { Base, Expense, Group, Id, Member, Settlement } from '../core/types';
 import { canHardDelete, joinFromStartImpact } from '../core/membership';
 import { mergeSnapshots, type Snapshot } from '../core/merge';
@@ -128,6 +129,23 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
           throw new RepoError('CURRENCY_LOCKED', 'Cannot change currency of a group with expenses');
         }
         await db.groups.put(touch(prev, { ...prev, ...clean }));
+      });
+      emit();
+    },
+
+    /** Deletes a whole group: the group and all its members, expenses and settlements (soft, so it syncs). */
+    async deleteGroup(id: Id): Promise<void> {
+      await db.transaction('rw', db.groups, db.members, db.expenses, db.settlements, async () => {
+        const prev = await must(db.groups.get(id), 'group');
+        const markAll = async <T extends Base & { groupId: Id }>(table: Table<T, Id>) => {
+          for (const r of await table.where('groupId').equals(id).toArray()) {
+            if (!r.deleted) await table.put(touch(r, { ...r, deleted: true }));
+          }
+        };
+        await markAll(db.members);
+        await markAll(db.expenses);
+        await markAll(db.settlements);
+        await db.groups.put(touch(prev, { ...prev, deleted: true }));
       });
       emit();
     },

@@ -792,7 +792,7 @@ const T = {
     summaryTitle: 'ملخص الحساب',
     total: (a: string) => `إجمالي المصاريف: ${a}`,
     balances: 'الأرصدة:',
-    transfers: 'التحويلات المقترحة:',
+    transfers: 'التحويلات المطلوبة للتسوية:',
     transfer: (from: string, a: string, to: string) => `${from} ← ${to}: ${a}`,
     allSettled: 'الجميع متسوٍّ، لا تحويلات مطلوبة.',
     owedLine: (n: string, a: string) => `${n}: له ${a}`,
@@ -811,7 +811,7 @@ const T = {
     summaryTitle: 'Account summary',
     total: (a: string) => `Total spent: ${a}`,
     balances: 'Balances:',
-    transfers: 'Suggested transfers:',
+    transfers: 'Transfers to settle up:',
     transfer: (from: string, a: string, to: string) => `${from} → ${to}: ${a}`,
     allSettled: 'Everyone is settled, no transfers needed.',
     owedLine: (n: string, a: string) => `${n}: is owed ${a}`,
@@ -1132,6 +1132,7 @@ export async function requestPersistentStorage(
 ## app/src/data/repo.ts
 
 ```ts
+import type { Table } from 'dexie';
 import type { Base, Expense, Group, Id, Member, Settlement } from '../core/types';
 import { canHardDelete, joinFromStartImpact } from '../core/membership';
 import { mergeSnapshots, type Snapshot } from '../core/merge';
@@ -1262,6 +1263,23 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
           throw new RepoError('CURRENCY_LOCKED', 'Cannot change currency of a group with expenses');
         }
         await db.groups.put(touch(prev, { ...prev, ...clean }));
+      });
+      emit();
+    },
+
+    /** Deletes a whole group: the group and all its members, expenses and settlements (soft, so it syncs). */
+    async deleteGroup(id: Id): Promise<void> {
+      await db.transaction('rw', db.groups, db.members, db.expenses, db.settlements, async () => {
+        const prev = await must(db.groups.get(id), 'group');
+        const markAll = async <T extends Base & { groupId: Id }>(table: Table<T, Id>) => {
+          for (const r of await table.where('groupId').equals(id).toArray()) {
+            if (!r.deleted) await table.put(touch(r, { ...r, deleted: true }));
+          }
+        };
+        await markAll(db.members);
+        await markAll(db.expenses);
+        await markAll(db.settlements);
+        await db.groups.put(touch(prev, { ...prev, deleted: true }));
       });
       emit();
     },
@@ -1656,7 +1674,7 @@ const L = {
     date: 'التاريخ', description: 'الوصف', category: 'التصنيف', payer: 'الدافع', amount: 'المبلغ',
     participants: 'المشاركون', forAll: 'للجميع', yes: 'نعم', no: 'لا', total: 'الإجمالي',
     member: 'الفرد', paid: 'دفع', share: 'نصيبه', sent: 'حوّل', received: 'استلم', net: 'الصافي',
-    suggested: 'التحويلات المقترحة', completed: 'تحويلات تمت', from: 'من', to: 'إلى', note: 'ملاحظة',
+    suggested: 'التحويلات المطلوبة للتسوية', completed: 'تحويلات تمت', from: 'من', to: 'إلى', note: 'ملاحظة',
     name: 'الاسم', phone: 'الهاتف', joined: 'تاريخ الانضمام', left: 'تاريخ المغادرة', deleted: 'محذوف',
     categories: { food: 'الطعام', lodging: 'السكن', transport: 'المواصلات', fuel: 'الوقود', groceries: 'التموين', activities: 'الأنشطة', other: 'أخرى' } as Record<Category, string>,
   },
@@ -1665,7 +1683,7 @@ const L = {
     date: 'Date', description: 'Description', category: 'Category', payer: 'Payer', amount: 'Amount',
     participants: 'Participants', forAll: 'For all', yes: 'Yes', no: 'No', total: 'Total',
     member: 'Member', paid: 'Paid', share: 'Share', sent: 'Sent', received: 'Received', net: 'Net',
-    suggested: 'Suggested transfers', completed: 'Completed settlements', from: 'From', to: 'To', note: 'Note',
+    suggested: 'Transfers to settle up', completed: 'Completed settlements', from: 'From', to: 'To', note: 'Note',
     name: 'Name', phone: 'Phone', joined: 'Joined', left: 'Left', deleted: 'deleted',
     categories: { food: 'Food', lodging: 'Lodging', transport: 'Transport', fuel: 'Fuel', groceries: 'Groceries', activities: 'Activities', other: 'Other' } as Record<Category, string>,
   },
@@ -1972,7 +1990,7 @@ export function GuidePage() {
 تبويب **التسوية** يقترح أقل عدد ممكن من التحويلات (لا يزيد على عدد الأفراد ناقص واحد) ليصبح كل فرد قد تحمّل نصيبه بالضبط، مثل "علي يحوّل لسارة كذا".
 
 - بعد أن يتم التحويل فعلاً بين الأفراد (خارج البرنامج) اضغط **تم التحويل** ليُسجَّل، فتتحدث الأرصدة.
-- **تحويل جزئي:** اضغط **تسجيل تحويل**، واختر من ومن إلى، واكتب مبلغاً أقل من المقترح. يُسجَّل ما دُفع، ويبقى الباقي مقترحاً.
+- **تحويل جزئي:** اضغط **تسجيل تحويل**، واختر من ومن إلى، واكتب مبلغاً أقل من المطلوب. يُسجَّل ما دُفع، ويبقى الباقي مطلوباً.
 - إذا كان المبلغ أكبر من المستحق ينبهك البرنامج ويطلب تأكيد الحفظ، فهو مسموح لكنه تنبيه.
 - التحويلات المسجلة تظهر في **تحويلات تمت**، ويمكن حذف أي تحويل أخطأت تسجيله.
 
@@ -1980,7 +1998,7 @@ export function GuidePage() {
 
 في تبويب **الأرصدة** يظهر لكل فرد زر **واتساب**، يفتح واتساب برسالة جاهزة بلغة البرنامج تتضمن ما دفعه ونصيبه وما له أو عليه ولمن يحوّل. إن لم يكن للفرد رقم هاتف يفتح واتساب لتختار جهة الاتصال بنفسك.
 
-وزر **مشاركة الملخص** يجهز رسالة عامة للمجموعة بالإجمالي والأرصدة والتحويلات المقترحة.
+وزر **مشاركة الملخص** يجهز رسالة عامة للمجموعة بالإجمالي والأرصدة والتحويلات المطلوبة للتسوية.
 
 ## التصدير: Excel وPDF
 
@@ -2098,7 +2116,7 @@ Tap the floating **+** button inside the group.
 
 A zero or negative amount, or an expense with no participants, is rejected.
 
-To edit an expense, tap it in the list. **Delete expense** shows an **Undo** bar for a few seconds. If you edit an old expense after recording transfers, balances are recalculated and recorded transfers stay as they are, so only new transfers for the difference are suggested.
+To edit an expense, tap it in the list. **Delete expense** shows an **Undo** bar for a few seconds. If you edit an old expense after recording transfers, balances are recalculated and recorded transfers stay as they are, so only new transfers for the difference are needed.
 
 ## How the extra fils are shared
 
@@ -2129,7 +2147,7 @@ Net = paid − shares + sent to others − received from others. In plain terms:
 The **Settle up** tab suggests the fewest transfers (never more than the number of members minus one) so that everyone ends up bearing exactly their own share, like "Ali sends Sara this amount".
 
 - After the money is actually transferred between people (outside the app) tap **Mark as done** to record it, and the balances update.
-- **Partial transfer:** tap **Record a transfer**, pick who sends and who receives, and enter an amount lower than the suggestion. What was paid is recorded and the rest stays suggested.
+- **Partial transfer:** tap **Record a transfer**, pick who sends and who receives, and enter an amount lower than what is owed. What was paid is recorded and the rest stays owed.
 - If the amount is more than what is owed, Hesba warns you and asks you to confirm the save. It is allowed but flagged.
 - Recorded transfers appear under **Completed transfers**, and you can delete one you recorded by mistake.
 
@@ -2137,7 +2155,7 @@ The **Settle up** tab suggests the fewest transfers (never more than the number 
 
 In the **Balances** tab each member has a **WhatsApp** button. It opens WhatsApp with a ready message in the app language: what they paid, their share, what they are owed or owe, and who to send money to. If the member has no phone number, WhatsApp opens so you can pick the contact yourself.
 
-The **Share summary** button prepares a general group message with the total, balances and suggested transfers.
+The **Share summary** button prepares a general group message with the total, balances and the transfers to settle up.
 
 ## Export: Excel and PDF
 
@@ -2295,7 +2313,8 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
   },
   "group": {
     "total": "إجمالي المصاريف",
-    "perPerson": "نصيب الفرد تقريباً",
+    "perPerson": "نصيب الفرد",
+    "perPersonVaries": "نصيب الفرد (يختلف من فرد لآخر)",
     "notFound": "المجموعة غير موجودة",
     "tabs": {
       "expenses": "المصاريف",
@@ -2349,7 +2368,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "pdfHint": "على الآيفون: اضغط حفظ PDF ثم شارك الصفحة واختر «طباعة» أو «حفظ في الملفات».",
     "expenses": "المصاريف",
     "balances": "الأرصدة",
-    "transfers": "التحويلات المقترحة",
+    "transfers": "التحويلات المطلوبة للتسوية",
     "completed": "تحويلات تمت",
     "date": "التاريخ",
     "description": "الوصف",
@@ -2451,7 +2470,10 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "save": "حفظ",
     "archive": "أرشفة المجموعة",
     "unarchive": "إلغاء الأرشفة",
-    "archiveHint": "تبقى المجموعة محفوظة وتظهر في قسم المؤرشفة."
+    "archiveHint": "تبقى المجموعة محفوظة وتظهر في قسم المؤرشفة.",
+    "delete": "حذف المجموعة",
+    "deleteConfirmText": "سيُحذف «{{name}}» بكل أفرادها ومصاريفها وتحويلاتها من هذا الجهاز ومن الأجهزة المتزامنة. لا يمكن التراجع.",
+    "deleteConfirm": "نعم، احذف المجموعة"
   },
   "groups": {
     "memberCount_zero": "لا أفراد",
@@ -2512,8 +2534,9 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "shareSummary": "مشاركة الملخص"
   },
   "settle": {
-    "suggested": "التحويلات المقترحة",
+    "suggested": "التحويلات المطلوبة للتسوية",
     "allSettled": "الجميع متسوٍّ، لا تحويلات مطلوبة 🎉",
+    "exactHint": "مبالغ دقيقة: بعد هذه التحويلات يصبح رصيد كل فرد صفراً بالضبط.",
     "transferLine": "{{from}} ← {{to}}",
     "done": "تم التحويل",
     "record": "تسجيل تحويل",
@@ -2612,7 +2635,8 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
   },
   "group": {
     "total": "Total spent",
-    "perPerson": "Approx. per person",
+    "perPerson": "Per person",
+    "perPersonVaries": "Per person (differs by member)",
     "notFound": "Group not found",
     "tabs": {
       "expenses": "Expenses",
@@ -2666,7 +2690,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "pdfHint": "On iPhone: tap Save PDF, then share the page and choose Print or Save to Files.",
     "expenses": "Expenses",
     "balances": "Balances",
-    "transfers": "Suggested transfers",
+    "transfers": "Transfers to settle up",
     "completed": "Completed settlements",
     "date": "Date",
     "description": "Description",
@@ -2768,7 +2792,10 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "save": "Save",
     "archive": "Archive group",
     "unarchive": "Unarchive",
-    "archiveHint": "The group stays saved and moves to the Archived section."
+    "archiveHint": "The group stays saved and moves to the Archived section.",
+    "delete": "Delete group",
+    "deleteConfirmText": "“{{name}}” and all its members, expenses and transfers will be deleted from this device and synced devices. This cannot be undone.",
+    "deleteConfirm": "Yes, delete the group"
   },
   "groups": {
     "memberCount_one": "{{count}} member",
@@ -2821,8 +2848,9 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "shareSummary": "Share summary"
   },
   "settle": {
-    "suggested": "Suggested transfers",
+    "suggested": "Transfers to settle up",
     "allSettled": "Everyone is settled, no transfers needed 🎉",
+    "exactHint": "Exact amounts: after these transfers every balance is exactly zero.",
     "transferLine": "{{from}} → {{to}}",
     "done": "Mark as done",
     "record": "Record a transfer",
@@ -4397,6 +4425,7 @@ export const emojiOf = (c: Category): string => CATEGORIES.find((x) => x.value =
 ```tsx
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { repo, RepoError } from '../../data/repo';
 import type { Group } from '../../core/types';
 import { inputClass, labelClass, primaryButtonClass } from '../components/fields';
@@ -4432,6 +4461,8 @@ function GroupFields({ onClose, group, hasExpenses = false, onCreated }: GroupFo
   const [color, setColor] = useState(group?.color ?? GROUP_COLORS[0]);
   const [currency, setCurrency] = useState(group?.currency ?? 'KWD');
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const navigate = useNavigate();
   const [shakeRef, shake] = useShake<HTMLInputElement>();
   const names = new Intl.DisplayNames(i18n.language, { type: 'currency' });
   const locked = Boolean(group) && hasExpenses;
@@ -4461,6 +4492,13 @@ function GroupFields({ onClose, group, hasExpenses = false, onCreated }: GroupFo
     if (!group) return;
     await repo.updateGroup(group.id, { archivedAt: group.archivedAt ? undefined : Date.now() });
     onClose();
+  };
+
+  const deleteGroup = async () => {
+    if (!group) return;
+    await repo.deleteGroup(group.id);
+    onClose();
+    navigate('/', { replace: true });
   };
 
   return (
@@ -4516,6 +4554,27 @@ function GroupFields({ onClose, group, hasExpenses = false, onCreated }: GroupFo
             {group.archivedAt ? t('groupForm.unarchive') : t('groupForm.archive')}
           </button>
           <p className="mt-1.5 text-xs text-muted">{t('groupForm.archiveHint')}</p>
+
+          {!confirmDelete ? (
+            <button type="button" onClick={() => setConfirmDelete(true)}
+              className="mt-4 w-full rounded-2xl border border-neg/40 px-5 py-3 font-semibold text-neg transition-colors hover:bg-neg/10">
+              {t('groupForm.delete')}
+            </button>
+          ) : (
+            <div role="alert" className="mt-4 rounded-2xl border border-neg/40 bg-neg/5 p-4">
+              <p className="text-sm text-ink">{t('groupForm.deleteConfirmText', { name: group.name })}</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => void deleteGroup()}
+                  className="flex-1 rounded-xl bg-neg px-4 py-2.5 font-semibold text-white">
+                  {t('groupForm.deleteConfirm')}
+                </button>
+                <button type="button" onClick={() => setConfirmDelete(false)}
+                  className="rounded-xl border border-line px-4 py-2.5 font-medium">
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </form>
@@ -5332,7 +5391,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { activeMembers } from '../../core/membership';
 import { formatAmount } from '../../core/money';
 import type { Expense } from '../../core/types';
 import { getGroup, isCurrencyLocked, listExpenses, listMembers, listSettlements } from '../../data/repo';
@@ -5370,7 +5428,6 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
       allMembers,
       all: await listExpenses(id, { includeDeleted: true }),
       settlements: await listSettlements(id),
-      headcount: activeMembers(members, Date.now()).length,
     };
   }, [id]);
   const [sheet, setSheet] = useState<{ open: boolean; expense?: Expense }>({ open: false });
@@ -5381,8 +5438,12 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
   const lang = i18n.language === 'en' ? 'en' : 'ar';
   const expenses = data?.all.filter((e) => !e.deleted);
   const total = expenses?.reduce((sum, e) => sum + e.amountMinor, 0);
-  const headcount = data?.headcount ?? 0;
   const finance = data && expenses ? deriveFinance(data.allMembers, expenses, data.settlements) : undefined;
+  // Exact shares (to the smallest unit). One value when everyone's share is equal, else the exact range.
+  const shares = finance?.balances.map((b) => b.share).filter((s) => s > 0) ?? [];
+  const minShare = shares.length ? Math.min(...shares) : undefined;
+  const maxShare = shares.length ? Math.max(...shares) : undefined;
+  const sameShare = minShare === maxShare;
   const money = (minor: number | undefined) => (group && minor !== undefined ? formatAmount(minor, group.currency, lang) : '—');
 
   return (
@@ -5405,9 +5466,9 @@ export function GroupPage({ tab }: { tab: GroupTab }) {
             <dd data-testid="group-total" className="tabular mt-0.5 text-2xl font-bold">{money(total)}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium opacity-75">{t('group.perPerson')}</dt>
-            <dd data-testid="group-per-person" className="tabular mt-0.5 text-2xl font-bold">
-              {total !== undefined && headcount > 0 ? money(Math.round(total / headcount)) : '—'}
+            <dt className="text-xs font-medium opacity-75">{sameShare ? t('group.perPerson') : t('group.perPersonVaries')}</dt>
+            <dd data-testid="group-per-person" className={`tabular mt-0.5 font-bold ${sameShare ? 'text-2xl' : 'text-base leading-snug'}`}>
+              {minShare === undefined ? '—' : sameShare ? money(minShare) : <bdi>{money(minShare)} – {money(maxShare)}</bdi>}
             </dd>
           </div>
         </dl>
@@ -6378,7 +6439,9 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
   return (
     <div className="grid gap-6">
       <section aria-label={t('settle.suggested')}>
-        <h3 className="mb-2 px-1 text-sm font-medium text-muted">{t('settle.suggested')}</h3>
+        <h3 className="px-1 text-sm font-medium text-muted">{t('settle.suggested')}</h3>
+        {transfers.length > 0 && <p className="mb-2 px-1 text-xs text-muted">{t('settle.exactHint')}</p>}
+        {transfers.length === 0 && <div className="mb-2" />}
         {transfers.length === 0 ? (
           <div data-testid="all-settled">
             <Placeholder text={t('settle.allSettled')} />
@@ -7416,6 +7479,31 @@ describe('groups', () => {
   });
 });
 
+describe('deleteGroup', () => {
+  it('soft-deletes the group and every record in it, leaving other groups alone', async () => {
+    const g = await repo.createGroup(G);
+    const other = await repo.createGroup({ ...G, name: 'Other' });
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const keep = await repo.addMember(other.id, { name: 'K' }, 'now');
+    await repo.saveExpense(exp(g.id, a.id, [a.id, b.id]));
+    await repo.addSettlement({ groupId: g.id, fromId: b.id, toId: a.id, amountMinor: 1500, occurredAt: Date.now() });
+    const before = (await getGroup(g.id))!;
+
+    await repo.deleteGroup(g.id);
+
+    const after = (await getGroup(g.id))!;
+    expect(after.deleted).toBe(true);
+    expect(after.rev).toBeGreaterThan(before.rev); // newer, so the delete wins when synced
+    expect((await listGroups()).map((x) => x.id)).toEqual([other.id]);
+    expect(await listMembers(g.id)).toEqual([]);
+    expect(await listExpenses(g.id)).toEqual([]);
+    expect(await listSettlements(g.id)).toEqual([]);
+    expect((await listMembers(g.id, { includeDeleted: true })).every((m) => m.deleted)).toBe(true);
+    expect((await listMembers(other.id)).map((m) => m.id)).toEqual([keep.id]);
+  });
+});
+
 describe('members', () => {
   it('assigns joinOrder and normalizes phone', async () => {
     const g = await repo.createGroup(G);
@@ -8213,7 +8301,7 @@ test('add a 120.000 expense for all, preview follows the participants, and it ca
   await expect(row).toContainText('غداء المطعم');
   await expect(row).toContainText('حسن');
   await expect(row).toContainText(amount('120.000'));
-  // Top card: total and the approximate share per person (120 / 4).
+  // Top card: total and the exact share per person (120 / 4).
   await expect(page.getByTestId('group-total')).toContainText(amount('120.000'));
   await expect(page.getByTestId('group-per-person')).toContainText(amount('30.000'));
 
@@ -8367,6 +8455,34 @@ test('Arabic digits with the Arabic decimal mark are accepted, and the keypad ty
   await expect(pad).toBeHidden();
   const second = await page.evaluate(async (gid) => (await window.__hesba.listExpenses(gid))[1].amountMinor, groupId);
   expect(second).toBe(7200);
+});
+
+test('the top card shows the exact range when shares differ by a remainder', async ({ page }) => {
+  await seedGroup(page, ['حسن', 'محمد', 'سارة']);
+  const sheet = await openAdd(page);
+  await sheet.getByLabel('المبلغ').fill('10');
+  await sheet.getByRole('button', { name: 'حفظ' }).click();
+  await expect(sheet).toBeHidden();
+  // 10.000 / 3 = 3.334 + 3.333 + 3.333: no rounding, the exact smallest and largest share.
+  await expect(page.getByTestId('group-per-person')).toHaveText(/3\.333 د\.ك – 3\.334 د\.ك/);
+});
+
+test('deleting a group asks first, then removes it and everything in it', async ({ page }) => {
+  const groupId = await seedGroup(page);
+  await page.getByRole('button', { name: 'تعديل المجموعة' }).click();
+  await page.getByRole('button', { name: 'حذف المجموعة' }).click();
+  // Cancel keeps it.
+  await page.getByRole('button', { name: 'إلغاء' }).click();
+  await page.getByRole('button', { name: 'حذف المجموعة' }).click();
+  await page.getByRole('button', { name: 'نعم، احذف المجموعة' }).click();
+
+  await expect(page.getByRole('heading', { name: 'مجموعاتي' })).toBeVisible();
+  await expect(page.getByText('رحلة الشاليه')).toHaveCount(0);
+  const left = await page.evaluate(async (gid) => ({
+    groups: (await window.__hesba.listGroups()).length,
+    members: (await window.__hesba.listMembers(gid)).length,
+  }), groupId);
+  expect(left).toEqual({ groups: 0, members: 0 });
 });
 
 ```
@@ -8640,6 +8756,7 @@ declare global {
     /** Dev-only hook exposed by src/main.tsx for seeding and inspecting data. */
     __hesba: {
       repo: typeof import('../../src/data/repo').repo;
+      listGroups: typeof import('../../src/data/repo').listGroups;
       listMembers: typeof import('../../src/data/repo').listMembers;
       listExpenses: typeof import('../../src/data/repo').listExpenses;
       listSettlements: typeof import('../../src/data/repo').listSettlements;
@@ -9003,7 +9120,7 @@ describe('buildWorkbook', () => {
     const wb = await load('en');
     const st = wb.worksheets[2];
     const texts = st.getColumn(1).values.filter(Boolean);
-    expect(texts).toContain('Suggested transfers');
+    expect(texts).toContain('Transfers to settle up');
     expect(texts).toContain('Completed settlements');
     expect(texts).toContain('Ali علي');
     const ms = wb.worksheets[3];

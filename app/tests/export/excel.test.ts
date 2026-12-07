@@ -55,7 +55,7 @@ describe('buildWorkbook', () => {
     const wb = await load('en');
     const st = wb.worksheets[2];
     const texts = st.getColumn(1).values.filter(Boolean);
-    expect(texts).toContain('Suggested transfers');
+    expect(texts).toContain('Transfers to settle up');
     expect(texts).toContain('Completed settlements');
     expect(texts).toContain('Ali علي');
     const ms = wb.worksheets[3];

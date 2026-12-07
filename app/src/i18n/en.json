@@ -24,7 +24,8 @@
   },
   "group": {
     "total": "Total spent",
-    "perPerson": "Approx. per person",
+    "perPerson": "Per person",
+    "perPersonVaries": "Per person (differs by member)",
     "notFound": "Group not found",
     "tabs": {
       "expenses": "Expenses",
@@ -78,7 +79,7 @@
     "pdfHint": "On iPhone: tap Save PDF, then share the page and choose Print or Save to Files.",
     "expenses": "Expenses",
     "balances": "Balances",
-    "transfers": "Suggested transfers",
+    "transfers": "Transfers to settle up",
     "completed": "Completed settlements",
     "date": "Date",
     "description": "Description",
@@ -180,7 +181,10 @@
     "save": "Save",
     "archive": "Archive group",
     "unarchive": "Unarchive",
-    "archiveHint": "The group stays saved and moves to the Archived section."
+    "archiveHint": "The group stays saved and moves to the Archived section.",
+    "delete": "Delete group",
+    "deleteConfirmText": "“{{name}}” and all its members, expenses and transfers will be deleted from this device and synced devices. This cannot be undone.",
+    "deleteConfirm": "Yes, delete the group"
   },
   "groups": {
     "memberCount_one": "{{count}} member",
@@ -233,8 +237,9 @@
     "shareSummary": "Share summary"
   },
   "settle": {
-    "suggested": "Suggested transfers",
+    "suggested": "Transfers to settle up",
     "allSettled": "Everyone is settled, no transfers needed 🎉",
+    "exactHint": "Exact amounts: after these transfers every balance is exactly zero.",
     "transferLine": "{{from}} → {{to}}",
     "done": "Mark as done",
     "record": "Record a transfer",

@@ -61,6 +61,31 @@ describe('groups', () => {
   });
 });
 
+describe('deleteGroup', () => {
+  it('soft-deletes the group and every record in it, leaving other groups alone', async () => {
+    const g = await repo.createGroup(G);
+    const other = await repo.createGroup({ ...G, name: 'Other' });
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const keep = await repo.addMember(other.id, { name: 'K' }, 'now');
+    await repo.saveExpense(exp(g.id, a.id, [a.id, b.id]));
+    await repo.addSettlement({ groupId: g.id, fromId: b.id, toId: a.id, amountMinor: 1500, occurredAt: Date.now() });
+    const before = (await getGroup(g.id))!;
+
+    await repo.deleteGroup(g.id);
+
+    const after = (await getGroup(g.id))!;
+    expect(after.deleted).toBe(true);
+    expect(after.rev).toBeGreaterThan(before.rev); // newer, so the delete wins when synced
+    expect((await listGroups()).map((x) => x.id)).toEqual([other.id]);
+    expect(await listMembers(g.id)).toEqual([]);
+    expect(await listExpenses(g.id)).toEqual([]);
+    expect(await listSettlements(g.id)).toEqual([]);
+    expect((await listMembers(g.id, { includeDeleted: true })).every((m) => m.deleted)).toBe(true);
+    expect((await listMembers(other.id)).map((m) => m.id)).toEqual([keep.id]);
+  });
+});
+
 describe('members', () => {
   it('assigns joinOrder and normalizes phone', async () => {
     const g = await repo.createGroup(G);
