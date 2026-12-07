@@ -2278,7 +2278,9 @@ app/src/i18n/ar.json
     "emptyTitle": "ابدأ أول رحلة",
     "emptyBody": "أنشئ مجموعة، أضف الأصحاب، وسجّل كل مصروف. حسبة تحسب نصيب كل واحد ومن يدفع لمن.",
     "newGroup": "مجموعة جديدة",
-    "archived": "المؤرشفة"
+    "archived": "المؤرشفة",
+    "swipeHint": "لحذف مجموعة اسحبها إلى اليمين، أو افتحها واضغط «تعديل المجموعة».",
+    "delete": "حذف"
   },
   "group": {
     "total": "إجمالي المصاريف",
@@ -2599,7 +2601,9 @@ app/src/i18n/en.json
     "emptyTitle": "Start your first trip",
     "emptyBody": "Create a group, add your friends and log every expense. Hesba works out each share and who pays whom.",
     "newGroup": "New group",
-    "archived": "Archived"
+    "archived": "Archived",
+    "swipeHint": "To delete a group, swipe it left, or open it and tap Edit group.",
+    "delete": "Delete"
   },
   "group": {
     "total": "Total spent",
@@ -3473,6 +3477,92 @@ export function StaggerItem({ children, className, as = 'li' }: { children: Reac
 
 
 ================================================================================
+app/src/ui/components/SwipeRow.tsx
+================================================================================
+import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { sheetSpring } from './motion';
+
+const ACTION_W = 92;
+
+interface SwipeRowProps {
+  children: ReactNode;
+  /** Label and handler of the action revealed under the row (e.g. delete). */
+  actionLabel: string;
+  actionIcon?: ReactNode;
+  onAction: () => void;
+  /** Controlled: only one row is open at a time. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+/**
+ * iOS-style swipe row: swipe toward the start edge to reveal an action at the end edge (RTL-aware:
+ * in Arabic you swipe right, in English left). A long swipe triggers the action straight away.
+ * While a row is dragged or open, a tap on it does not navigate; it closes the row instead.
+ */
+export function SwipeRow({ children, actionLabel, actionIcon, onAction, open, onOpenChange }: SwipeRowProps) {
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+  const sign = rtl ? 1 : -1; // direction the row moves to reveal the action
+  const x = useMotionValue(0);
+  const actionOpacity = useTransform(x, (v) => Math.min(1, Math.abs(v) / 24));
+  const moved = useRef(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const c = animate(x, open ? sign * ACTION_W : 0, sheetSpring);
+    return () => c.stop();
+  }, [open, sign, x]);
+
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    const dist = info.offset.x * sign; // positive = toward revealing
+    const width = box.current?.offsetWidth ?? 320;
+    if (dist > width * 0.55) {
+      onOpenChange(true);
+      animate(x, sign * ACTION_W, sheetSpring);
+      onAction();
+      return;
+    }
+    const shouldOpen = open ? dist > -ACTION_W / 3 : dist > ACTION_W / 2 || info.velocity.x * sign > 400;
+    onOpenChange(shouldOpen);
+    animate(x, shouldOpen ? sign * ACTION_W : 0, sheetSpring);
+  };
+
+  return (
+    <div ref={box} className="relative select-none overflow-hidden rounded-3xl">
+      <motion.button type="button" onClick={onAction} tabIndex={open ? 0 : -1} aria-hidden={!open}
+        style={{ opacity: actionOpacity, width: ACTION_W }}
+        className="absolute inset-y-0 end-0 flex flex-col items-center justify-center gap-1 rounded-3xl bg-neg text-sm font-semibold text-white">
+        {actionIcon}
+        {actionLabel}
+      </motion.button>
+      <motion.div
+        style={{ x, touchAction: 'pan-y' }}
+        drag="x"
+        dragDirectionLock
+        dragConstraints={rtl ? { left: 0, right: ACTION_W } : { left: -ACTION_W, right: 0 }}
+        dragElastic={{ left: rtl ? 0.05 : 0.5, right: rtl ? 0.5 : 0.05 }}
+        dragMomentum={false}
+        onPointerDown={() => { moved.current = false; }}
+        onDragStart={() => { moved.current = true; }}
+        onDragEnd={onDragEnd}
+        onClickCapture={(e) => {
+          if (moved.current || open) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!moved.current) onOpenChange(false);
+          }
+        }}
+        className="relative"
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+}
+
+
+================================================================================
 app/src/ui/components/SyncBadge.tsx
 ================================================================================
 import { useEffect, useState } from 'react';
@@ -3717,6 +3807,7 @@ function Svg({ size = 22, children, ...rest }: IconProps) {
 
 export const PlusIcon = (p: IconProps) => <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>;
 export const CloseIcon = (p: IconProps) => <Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>;
+export const TrashIcon = (p: IconProps) => <Svg {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></Svg>;
 export const CheckIcon = (p: IconProps) => <Svg {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></Svg>;
 /** Points "back" in reading direction: flips automatically in RTL. */
 export const BackIcon = ({ className = '', ...p }: IconProps) => (
@@ -4531,11 +4622,13 @@ app/src/ui/groups/GroupsPage.tsx
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
-import { listGroups, listMembers } from '../../data/repo';
+import { listGroups, listMembers, repo } from '../../data/repo';
 import type { Group } from '../../core/types';
 import { Card } from '../components/Card';
 import { Fab } from '../components/Fab';
-import { ChevronIcon, LogoMark, PlusIcon } from '../components/icons';
+import { ChevronIcon, LogoMark, PlusIcon, TrashIcon } from '../components/icons';
+import { Sheet } from '../components/Sheet';
+import { SwipeRow } from '../components/SwipeRow';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
 import { PageHeader } from '../pages/PageHeader';
 import { useLive } from '../useLive';
@@ -4545,15 +4638,26 @@ import { groupGradient } from './groupOptions';
 export function GroupsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const groups = useLive(() => listGroups(), []);
+  // Newest trip first; stable order so cards never swap places as data loads.
+  const groups = useLive(async () => (await listGroups()).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)), []);
   const counts = useLive(async () => {
     const all = await listGroups();
     const entries = await Promise.all(all.map(async (g) => [g.id, (await listMembers(g.id)).length] as const));
     return new Map(entries);
   }, []);
   const [creating, setCreating] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Group | null>(null);
   const active = groups?.filter((g) => !g.archivedAt) ?? [];
   const archived = groups?.filter((g) => g.archivedAt) ?? [];
+
+  const swipe = { openId, setOpenId, onDelete: setToDelete };
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    await repo.deleteGroup(toDelete.id);
+    setToDelete(null);
+    setOpenId(null);
+  };
 
   return (
     <>
@@ -4576,28 +4680,51 @@ export function GroupsPage() {
         </Card>
       )}
 
-      {active.length > 0 && <GroupList groups={active} counts={counts} />}
+      {active.length > 0 && <GroupList groups={active} counts={counts} {...swipe} />}
+      {groups && groups.length > 0 && (
+        <p data-testid="swipe-hint" className="mt-3 select-none px-1 text-center text-xs text-muted">{t('home.swipeHint')}</p>
+      )}
       {archived.length > 0 && (
         <section className="mt-8" aria-label={t('home.archived')}>
           <h2 className="mb-3 text-sm font-semibold text-muted">{t('home.archived')}</h2>
-          <GroupList groups={archived} counts={counts} dimmed />
+          <GroupList groups={archived} counts={counts} dimmed {...swipe} />
         </section>
       )}
 
       <Fab label={t('home.newGroup')} onClick={() => setCreating(true)} />
+      <Sheet open={toDelete !== null} onClose={() => { setToDelete(null); setOpenId(null); }} title={t('groupForm.delete')}>
+        <p className="text-[0.95rem] leading-relaxed">{t('groupForm.deleteConfirmText', { name: toDelete?.name ?? '' })}</p>
+        <div className="mt-5 grid gap-2">
+          <button type="button" onClick={() => void confirmDelete()}
+            className="rounded-2xl bg-neg px-5 py-3 font-semibold text-white">{t('groupForm.deleteConfirm')}</button>
+          <button type="button" onClick={() => { setToDelete(null); setOpenId(null); }}
+            className="rounded-2xl border border-line px-5 py-3 font-medium">{t('common.cancel')}</button>
+        </div>
+      </Sheet>
       <GroupForm open={creating} onClose={() => setCreating(false)}
         onCreated={(g) => void navigate(`/g/${g.id}/expenses`)} />
     </>
   );
 }
 
-function GroupList({ groups, counts, dimmed = false }: { groups: Group[]; counts: Map<string, number> | undefined; dimmed?: boolean }) {
+interface GroupListProps {
+  groups: Group[];
+  counts: Map<string, number> | undefined;
+  dimmed?: boolean;
+  openId: string | null;
+  setOpenId: (id: string | null) => void;
+  onDelete: (g: Group) => void;
+}
+
+function GroupList({ groups, counts, dimmed = false, openId, setOpenId, onDelete }: GroupListProps) {
   const { t } = useTranslation();
   return (
     <StaggerList className={`grid gap-3 ${dimmed ? 'opacity-60' : ''}`}>
       {groups.map((g) => (
         <StaggerItem key={g.id}>
-          <Link to={`/g/${g.id}/expenses`} className="block rounded-3xl">
+          <SwipeRow open={openId === g.id} onOpenChange={(o) => setOpenId(o ? g.id : null)}
+            actionLabel={t('home.delete')} actionIcon={<TrashIcon size={20} />} onAction={() => onDelete(g)}>
+          <Link to={`/g/${g.id}/expenses`} draggable={false} className="block rounded-3xl">
             <Card interactive tone="sunset" className="flex items-center gap-4"
               style={{ background: groupGradient(g.color) }}>
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/30 text-2xl" aria-hidden="true">{g.icon}</span>
@@ -4610,6 +4737,7 @@ function GroupList({ groups, counts, dimmed = false }: { groups: Group[]; counts
               <ChevronIcon size={18} />
             </Card>
           </Link>
+          </SwipeRow>
         </StaggerItem>
       ))}
     </StaggerList>
@@ -8607,6 +8735,44 @@ test('currency locks after the first expense and a group can be archived', async
 
   await page.getByRole('link', { name: 'الرئيسية' }).click();
   await expect(page.getByRole('region', { name: 'المؤرشفة' })).toContainText('ديوانية');
+});
+
+test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gone', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    await repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    await repo.createGroup({ name: 'ديوانية', icon: '☕', color: '#ff5e7a', currency: 'KWD' });
+  });
+  await expect(page.getByTestId('swipe-hint')).toContainText('اسحبها إلى اليمين');
+
+  // Fresh render with both groups, so no card is still sliding into place when measured.
+  await page.reload();
+  await expect(page.getByRole('link', { name: /سفر|ديوانية/ })).toHaveCount(2);
+  await page.waitForTimeout(600); // entrance animation
+  const card = page.getByRole('link', { name: /سفر/ });
+  const box = (await card.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // A short swipe opens the row; the tap that follows does not navigate.
+  await page.mouse.move(box.x + 40, y);
+  await page.mouse.down();
+  for (let dx = 10; dx <= 120; dx += 10) await page.mouse.move(box.x + 40 + dx, y);
+  await page.mouse.up();
+  const del = page.getByRole('button', { name: 'حذف', exact: true });
+  await expect(del).toBeVisible();
+  await expect(page).not.toHaveURL(/#\/g\//);
+
+  await del.click();
+  const dialog = page.getByRole('dialog', { name: 'حذف المجموعة' });
+  await expect(dialog).toContainText('لا يمكن التراجع');
+  await expect(dialog).toContainText('«سفر»');
+  await dialog.getByRole('button', { name: 'نعم، احذف المجموعة' }).click();
+  await expect(page.getByRole('link', { name: /سفر/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /ديوانية/ })).toBeVisible();
+
+  // A plain tap still opens a group.
+  await page.getByRole('link', { name: /ديوانية/ }).click();
+  await expect(page.getByRole('heading', { name: 'ديوانية' })).toBeVisible();
 });
 
 

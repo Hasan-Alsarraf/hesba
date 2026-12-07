@@ -20,7 +20,9 @@
     "emptyTitle": "Start your first trip",
     "emptyBody": "Create a group, add your friends and log every expense. Hesba works out each share and who pays whom.",
     "newGroup": "New group",
-    "archived": "Archived"
+    "archived": "Archived",
+    "swipeHint": "To delete a group, swipe it left, or open it and tap Edit group.",
+    "delete": "Delete"
   },
   "group": {
     "total": "Total spent",

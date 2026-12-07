@@ -101,3 +101,41 @@ test('currency locks after the first expense and a group can be archived', async
   await page.getByRole('link', { name: 'الرئيسية' }).click();
   await expect(page.getByRole('region', { name: 'المؤرشفة' })).toContainText('ديوانية');
 });
+
+test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gone', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    await repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    await repo.createGroup({ name: 'ديوانية', icon: '☕', color: '#ff5e7a', currency: 'KWD' });
+  });
+  await expect(page.getByTestId('swipe-hint')).toContainText('اسحبها إلى اليمين');
+
+  // Fresh render with both groups, so no card is still sliding into place when measured.
+  await page.reload();
+  await expect(page.getByRole('link', { name: /سفر|ديوانية/ })).toHaveCount(2);
+  await page.waitForTimeout(600); // entrance animation
+  const card = page.getByRole('link', { name: /سفر/ });
+  const box = (await card.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // A short swipe opens the row; the tap that follows does not navigate.
+  await page.mouse.move(box.x + 40, y);
+  await page.mouse.down();
+  for (let dx = 10; dx <= 120; dx += 10) await page.mouse.move(box.x + 40 + dx, y);
+  await page.mouse.up();
+  const del = page.getByRole('button', { name: 'حذف', exact: true });
+  await expect(del).toBeVisible();
+  await expect(page).not.toHaveURL(/#\/g\//);
+
+  await del.click();
+  const dialog = page.getByRole('dialog', { name: 'حذف المجموعة' });
+  await expect(dialog).toContainText('لا يمكن التراجع');
+  await expect(dialog).toContainText('«سفر»');
+  await dialog.getByRole('button', { name: 'نعم، احذف المجموعة' }).click();
+  await expect(page.getByRole('link', { name: /سفر/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /ديوانية/ })).toBeVisible();
+
+  // A plain tap still opens a group.
+  await page.getByRole('link', { name: /ديوانية/ }).click();
+  await expect(page.getByRole('heading', { name: 'ديوانية' })).toBeVisible();
+});
