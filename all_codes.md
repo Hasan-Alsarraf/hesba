@@ -2946,7 +2946,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
               "اضغط زر «ربط Dropbox» في أسفل هذه الصفحة.",
               "تنتقل إلى صفحة Dropbox: سجّل الدخول، أو أنشئ حساباً مجانياً إن لم يكن لديك.",
               "تظهر صفحة تطلب السماح لتطبيق «Hesba» بالوصول إلى مجلده: اضغط «Allow» (سماح).",
-              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط Dropbox ✓»."
+              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط Dropbox»."
             ],
             "notes": [
               "يُنشئ Dropbox مجلداً باسم Apps/Hesba، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
@@ -2959,7 +2959,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
               "اضغط زر «ربط OneDrive» في أسفل هذه الصفحة.",
               "تنتقل إلى صفحة Microsoft: اختر حسابك، أو سجّل الدخول ببريد Outlook أو Hotmail أو حساب Microsoft.",
               "تظهر صفحة الأذونات: اضغط «Accept» (قبول) أو «Yes».",
-              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط OneDrive ✓»."
+              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط OneDrive»."
             ],
             "notes": [
               "يُنشأ مجلد Apps/Hesba داخل OneDrive، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
@@ -3330,7 +3330,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
               "Tap “Connect Dropbox” at the bottom of this page.",
               "You are taken to Dropbox: sign in, or create a free account if you do not have one.",
               "A page asks to allow “Hesba” to access its folder: tap “Allow”.",
-              "You come back to Hesba automatically and see “Dropbox connected ✓”."
+              "You come back to Hesba automatically and see “Dropbox connected”."
             ],
             "notes": [
               "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
@@ -3343,7 +3343,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
               "Tap “Connect OneDrive” at the bottom of this page.",
               "You are taken to Microsoft: choose your account, or sign in with Outlook, Hotmail or a Microsoft account.",
               "A permissions page appears: tap “Accept” or “Yes”.",
-              "You come back to Hesba automatically and see “OneDrive connected ✓”."
+              "You come back to Hesba automatically and see “OneDrive connected”."
             ],
             "notes": [
               "A folder Apps/Hesba is created in OneDrive; the app cannot see any file outside it.",
