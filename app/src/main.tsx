@@ -5,6 +5,7 @@ import './ui/theme.css'
 import App from './ui/App'
 import { listExpenses, listGroups, listMembers, listSettlements, repo } from './data/repo'
 import { startSync } from './data/syncService'
+import { requestPersistentStorage } from './data/persist'
 import { loadSettings } from './ui/settings/settingsStore'
 
 loadSettings().catch((err: unknown) => {
@@ -13,6 +14,9 @@ loadSettings().catch((err: unknown) => {
 })
 
 startSync()
+
+// Ask the browser not to evict our local data on its own (best effort, silent).
+void requestPersistentStorage()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
