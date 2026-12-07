@@ -213,9 +213,13 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
         // On an edit, people already on the stored expense stay allowed even if deleted since (e.g. a
         // synced delete): dropping them would silently re-split an earlier expense. Newly added
         // people must be live members.
-        const kept = new Set(prev && prev.groupId === input.groupId ? [prev.payerId, ...prev.participantIds] : []);
-        const ids = new Set(members.filter((m) => !m.deleted || kept.has(m.id)).map((m) => m.id));
-        if (!ids.has(input.payerId) || !input.participantIds.every((p) => ids.has(p))) {
+        const same = prev && prev.groupId === input.groupId ? prev : undefined;
+        const keptParts = new Set(same?.participantIds ?? []);
+        const live = new Set(members.filter((m) => !m.deleted).map((m) => m.id));
+        const known = new Set(members.map((m) => m.id));
+        const payerOk = known.has(input.payerId) && (live.has(input.payerId) || same?.payerId === input.payerId);
+        const partsOk = input.participantIds.every((p) => known.has(p) && (live.has(p) || keptParts.has(p)));
+        if (!payerOk || !partsOk) {
           throw new RepoError('INVALID_EXPENSE', 'payer/participants must be members of the group');
         }
         if (prev) {

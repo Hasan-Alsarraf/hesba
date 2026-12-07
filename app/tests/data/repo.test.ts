@@ -211,6 +211,26 @@ describe('expenses', () => {
   });
 });
 
+describe('expenses: per-role deleted checks', () => {
+  it('a deleted payer-only member cannot be newly a participant, and a deleted participant-only cannot be newly payer', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const p = await repo.addMember(g.id, { name: 'P' }, 'now');
+    const q = await repo.addMember(g.id, { name: 'Q' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, p.id, [a.id, q.id]));
+    await db.members.update(p.id, { deleted: true });
+    await db.members.update(q.id, { deleted: true });
+    // Unchanged roles still pass.
+    await expect(repo.saveExpense({ ...exp(g.id, p.id, [a.id, q.id]), id: e.id })).resolves.toBeTruthy();
+    // Payer-only P newly a participant: refused.
+    await expect(repo.saveExpense({ ...exp(g.id, p.id, [a.id, q.id, p.id]), id: e.id }))
+      .rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    // Participant-only Q newly the payer: refused.
+    await expect(repo.saveExpense({ ...exp(g.id, q.id, [a.id, q.id]), id: e.id }))
+      .rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+  });
+});
+
 describe('settlements', () => {
   it('adds and soft-deletes', async () => {
     const g = await repo.createGroup(G);

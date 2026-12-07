@@ -110,9 +110,9 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const [partsShake, shakeParts] = useShake<HTMLDivElement>();
 
   const label = (m: Member) => (m.deleted ? t('members.deletedName', { name: m.name }) : m.name);
-  // Deleted members already on the stored expense (payer or participant): kept, never newly offered.
-  const kept = new Set(expense ? [expense.payerId, ...expense.participantIds] : []);
-  const pickable = members.filter((m) => !m.deleted || kept.has(m.id));
+  // Deleted members already on the stored expense in the same role: kept, never newly offered.
+  const keptParts = new Set(expense ? expense.participantIds : []);
+  const pickable = members.filter((m) => !m.deleted || keptParts.has(m.id));
   const keptDeleted = (ids: Iterable<Id>) => [...ids].filter((id) => members.some((m) => m.deleted && m.id === id));
 
   const payerOptions = activeMembers(members, now);

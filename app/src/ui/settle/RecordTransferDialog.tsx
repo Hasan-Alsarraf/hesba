@@ -46,8 +46,14 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
   const parties = transferParties(members, finance, t);
   const shown = new Set(parties.map((p) => p.id));
   const first = finance.transfers.find((tr) => shown.has(tr.fromId) && shown.has(tr.toId));
-  const [fromId, setFromId] = useState<Id>(first?.fromId ?? parties[0]?.id ?? '');
-  const [toId, setToId] = useState<Id>(first?.toId ?? parties[1]?.id ?? parties[0]?.id ?? '');
+  const [pickedFrom, setFromId] = useState<Id>(first?.fromId ?? parties[0]?.id ?? '');
+  const [pickedTo, setToId] = useState<Id>(first?.toId ?? parties[1]?.id ?? parties[0]?.id ?? '');
+  // Options can change under an open dialog (a sync removing a party): a selection that is no
+  // longer an option falls back to the first suggestion, else the first option.
+  const fromReset = !shown.has(pickedFrom);
+  const fromId = fromReset ? first?.fromId ?? parties[0]?.id ?? '' : pickedFrom;
+  const toValid = shown.has(pickedTo) && !(fromReset && pickedTo === fromId);
+  const toId = toValid ? pickedTo : first?.toId ?? parties.find((p) => p.id !== fromId)?.id ?? parties[0]?.id ?? '';
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | undefined>();
