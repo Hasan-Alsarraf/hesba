@@ -21,6 +21,8 @@ const exp = (groupId: string, payerId: string, participantIds: string[], extra: 
 describe('normalizePhone', () => {
   it('adds +965 and strips spaces', () => {
     expect(normalizePhone('5555 1234')).toBe('+96555551234');
+    // As contact apps hand it over: no-break space, direction marks, dots.
+    expect(normalizePhone('\u202a+965\u00a06660.4341\u202c')).toBe('+96566604341');
   });
   it('handles 00 prefix, +, dashes, parentheses, Arabic digits', () => {
     expect(normalizePhone('0044 (20) 7946-0958')).toBe('+442079460958');

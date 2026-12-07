@@ -38,7 +38,7 @@ const AR = '٠١٢٣٤٥٦٧٨٩';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 export function normalizePhone(raw: string): string {
   let s = raw.replace(/[٠-٩]/g, (c) => String(AR.indexOf(c))).replace(/[۰-۹]/g, (c) => String(FA.indexOf(c)));
-  s = s.replace(/[\s\-()]/g, '');
+  s = s.replace(/[\s\-().\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
   if (s.startsWith('00')) s = '+' + s.slice(2);
   if (!s.startsWith('+')) s = '+965' + s;
   return s;

@@ -1150,7 +1150,7 @@ const AR = '٠١٢٣٤٥٦٧٨٩';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 export function normalizePhone(raw: string): string {
   let s = raw.replace(/[٠-٩]/g, (c) => String(AR.indexOf(c))).replace(/[۰-۹]/g, (c) => String(FA.indexOf(c)));
-  s = s.replace(/[\s\-()]/g, '');
+  s = s.replace(/[\s\-().\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
   if (s.startsWith('00')) s = '+' + s.slice(2);
   if (!s.startsWith('+')) s = '+965' + s;
   return s;
@@ -2305,6 +2305,8 @@ app/src/i18n/ar.json
     "name": "الاسم",
     "phone": "رقم الهاتف (اختياري)",
     "phoneHint": "بدون مفتاح الدولة يُضاف +965 تلقائياً.",
+    "fromContacts": "اختيار من جهات الاتصال",
+    "iosContactsHint": "لاختيار رقم من جهات الاتصال: المس حقل الرقم ثم اضغط «AutoFill Contact» فوق لوحة المفاتيح واختر الاسم.",
     "nameRequired": "اكتب اسم الفرد",
     "submitAdd": "إضافة",
     "submitSave": "حفظ",
@@ -2628,6 +2630,8 @@ app/src/i18n/en.json
     "name": "Name",
     "phone": "Phone (optional)",
     "phoneHint": "Without a country code, +965 is added automatically.",
+    "fromContacts": "Pick from contacts",
+    "iosContactsHint": "To pick a number from your contacts: tap the number field, then tap “AutoFill Contact” above the keyboard and choose the name.",
     "nameRequired": "Enter the member name",
     "submitAdd": "Add",
     "submitSave": "Save",
@@ -5223,6 +5227,8 @@ import type { Member } from '../../core/types';
 import { inputClass, labelClass, primaryButtonClass } from '../components/fields';
 import { Sheet } from '../components/Sheet';
 import { useShake } from '../components/motion';
+import { UsersIcon } from '../components/icons';
+import { canPickContact, isAppleTouchDevice, pickContact } from './contacts';
 
 export interface MemberValues { name: string; phone: string }
 
@@ -5249,6 +5255,15 @@ function MemberFields({ member, onSubmit }: Pick<MemberFormProps, 'member' | 'on
   const [phone, setPhone] = useState(member?.phone ?? '');
   const [error, setError] = useState('');
   const [shakeRef, shake] = useShake<HTMLInputElement>();
+  const [picker] = useState(() => canPickContact());
+  const [ios] = useState(() => isAppleTouchDevice());
+
+  const fromContacts = async () => {
+    const c = await pickContact();
+    if (!c) return;
+    setPhone(c.phone);
+    if (!name.trim() && c.name) { setName(c.name); setError(''); }
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -5264,15 +5279,28 @@ function MemberFields({ member, onSubmit }: Pick<MemberFormProps, 'member' | 'on
     <form onSubmit={submit} noValidate className="grid gap-5 pt-1">
       <div>
         <label htmlFor="member-name" className={labelClass}>{t('members.name')}</label>
-        <input id="member-name" ref={shakeRef} className={inputClass} value={name} maxLength={60} autoComplete="off"
+        {/* New member: "name" lets the iPhone's AutoFill Contact fill the name together with the number. */}
+        <input id="member-name" ref={shakeRef} className={inputClass} value={name} maxLength={60}
+          autoComplete={member ? 'off' : 'name'}
           onChange={(e) => { setName(e.target.value); setError(''); }} />
         {error && <p role="alert" className="mt-1.5 text-sm text-neg">{error}</p>}
       </div>
       <div>
         <label htmlFor="member-phone" className={labelClass}>{t('members.phone')}</label>
-        <input id="member-phone" className={inputClass} value={phone} inputMode="tel" dir="ltr" autoComplete="off"
-          placeholder="+965" aria-describedby="member-phone-hint" onChange={(e) => setPhone(e.target.value)} />
-        <p id="member-phone-hint" className="mt-1.5 text-xs text-muted">{t('members.phoneHint')}</p>
+        <div className="flex gap-2">
+          <input id="member-phone" className={`${inputClass} min-w-0 flex-1`} value={phone} type="tel" inputMode="tel" dir="ltr"
+            autoComplete="tel" placeholder="+965" aria-describedby="member-phone-hint" onChange={(e) => setPhone(e.target.value)} />
+          {picker && (
+            <button type="button" onClick={() => void fromContacts()} aria-label={t('members.fromContacts')} title={t('members.fromContacts')}
+              className="grid w-12 shrink-0 place-items-center rounded-2xl border border-line bg-card-2 text-ink transition-colors hover:border-accent/50">
+              <UsersIcon size={20} />
+            </button>
+          )}
+        </div>
+        <p id="member-phone-hint" className="mt-1.5 text-xs text-muted">
+          {t('members.phoneHint')}
+          {!picker && ios && <> {t('members.iosContactsHint')}</>}
+        </p>
       </div>
       <button type="submit" className={primaryButtonClass}>{member ? t('members.submitSave') : t('members.submitAdd')}</button>
     </form>
@@ -5432,6 +5460,47 @@ export function MembersPage() {
       </Sheet>
     </>
   );
+}
+
+
+================================================================================
+app/src/ui/members/contacts.ts
+================================================================================
+/**
+ * Picking a phone number from the device's contacts.
+ *
+ * - Android Chrome (and iOS Safari with its "Contact Picker API" flag on) support the Contact Picker
+ *   API: the app opens the contact list and receives the chosen name and number.
+ * - iPhone Safari by default does not, but its keyboard shows "AutoFill Contact" above a phone field
+ *   marked autocomplete="tel"; choosing a contact there fills the number (and the name field).
+ */
+
+interface ContactInfo { name?: string[]; tel?: string[] }
+interface ContactsManager {
+  select(props: ('name' | 'tel')[], options?: { multiple?: boolean }): Promise<ContactInfo[]>;
+}
+
+type Nav = { contacts?: Partial<ContactsManager> };
+
+export function canPickContact(nav: Nav | undefined = globalThis.navigator as Nav | undefined): boolean {
+  return typeof nav?.contacts?.select === 'function';
+}
+
+export function isAppleTouchDevice(ua = globalThis.navigator?.userAgent ?? '', touch = globalThis.navigator?.maxTouchPoints ?? 0): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1);
+}
+
+/** Opens the system contact list. Resolves null when unsupported, cancelled or the contact has no number. */
+export async function pickContact(nav: Nav | undefined = globalThis.navigator as Nav | undefined): Promise<{ name: string; phone: string } | null> {
+  if (!canPickContact(nav)) return null;
+  try {
+    const [c] = await nav!.contacts!.select!(['name', 'tel'], { multiple: false });
+    const phone = c?.tel?.find((t) => t.trim())?.trim();
+    if (!phone) return null;
+    return { name: c.name?.find((n) => n.trim())?.trim() ?? '', phone };
+  } catch {
+    return null;
+  }
 }
 
 
@@ -7472,6 +7541,8 @@ const exp = (groupId: string, payerId: string, participantIds: string[], extra: 
 describe('normalizePhone', () => {
   it('adds +965 and strips spaces', () => {
     expect(normalizePhone('5555 1234')).toBe('+96555551234');
+    // As contact apps hand it over: no-break space, direction marks, dots.
+    expect(normalizePhone('\u202a+965\u00a06660.4341\u202c')).toBe('+96566604341');
   });
   it('handles 00 prefix, +, dashes, parentheses, Arabic digits', () => {
     expect(normalizePhone('0044 (20) 7946-0958')).toBe('+442079460958');
@@ -8775,6 +8846,28 @@ test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gon
   await expect(page.getByRole('heading', { name: 'ديوانية' })).toBeVisible();
 });
 
+test('the contacts button fills the number (and an empty name) from the picked contact', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'contacts', {
+      value: { select: async () => [{ name: ['محمد الصراف'], tel: ['‪+965 6660 4341‬'] }] },
+    });
+  });
+  await page.goto('./');
+  const gid = await page.evaluate(async () => {
+    const g = await window.__hesba.repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    location.hash = `#/g/${g.id}/members`;
+    return g.id;
+  });
+  await page.getByRole('button', { name: 'إضافة فرد' }).click();
+  const dialog = page.getByRole('dialog', { name: 'إضافة فرد' });
+  await dialog.getByRole('button', { name: 'اختيار من جهات الاتصال' }).click();
+  await expect(dialog.getByLabel('الاسم')).toHaveValue('محمد الصراف');
+  await dialog.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await expect(page.getByTestId('member-row')).toContainText('+96566604341');
+  const [m] = await page.evaluate(async (id) => await window.__hesba.listMembers(id), gid);
+  expect(m.phone).toBe('+96566604341');
+});
+
 
 ================================================================================
 app/tests/e2e/guide.spec.ts
@@ -9253,6 +9346,38 @@ describe('guide markdown', () => {
     expect(ar.sections).toHaveLength(12);
     expect(en.sections).toHaveLength(12);
     expect(ar.sections.map((s) => s.blocks.length > 0)).toEqual(en.sections.map((s) => s.blocks.length > 0));
+  });
+});
+
+
+================================================================================
+app/tests/ui/contacts.test.ts
+================================================================================
+import { describe, expect, it } from 'vitest';
+import { canPickContact, isAppleTouchDevice, pickContact } from '../../src/ui/members/contacts';
+
+const nav = (result: unknown) => ({ contacts: { select: async () => { if (result instanceof Error) throw result; return result as never; } } });
+
+describe('contact picker', () => {
+  it('is available only when navigator.contacts.select exists', () => {
+    expect(canPickContact({})).toBe(false);
+    expect(canPickContact(nav([]))).toBe(true);
+  });
+  it('returns the chosen name and first non-empty number', async () => {
+    expect(await pickContact(nav([{ name: ['محمد الصراف'], tel: [' ', '+965 6660 4341'] }])))
+      .toEqual({ name: 'محمد الصراف', phone: '+965 6660 4341' });
+  });
+  it('returns null when unsupported, cancelled, failing or without a number', async () => {
+    expect(await pickContact({})).toBeNull();
+    expect(await pickContact(nav([]))).toBeNull();
+    expect(await pickContact(nav(new Error('cancelled')))).toBeNull();
+    expect(await pickContact(nav([{ name: ['A'], tel: [] }]))).toBeNull();
+  });
+  it('detects iPhone / iPad', () => {
+    expect(isAppleTouchDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5)).toBe(true);
+    expect(isAppleTouchDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe(true); // iPadOS
+    expect(isAppleTouchDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe(false);
+    expect(isAppleTouchDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0)).toBe(false);
   });
 });
 

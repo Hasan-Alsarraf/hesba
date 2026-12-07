@@ -139,3 +139,25 @@ test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gon
   await page.getByRole('link', { name: /ديوانية/ }).click();
   await expect(page.getByRole('heading', { name: 'ديوانية' })).toBeVisible();
 });
+
+test('the contacts button fills the number (and an empty name) from the picked contact', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'contacts', {
+      value: { select: async () => [{ name: ['محمد الصراف'], tel: ['‪+965 6660 4341‬'] }] },
+    });
+  });
+  await page.goto('./');
+  const gid = await page.evaluate(async () => {
+    const g = await window.__hesba.repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    location.hash = `#/g/${g.id}/members`;
+    return g.id;
+  });
+  await page.getByRole('button', { name: 'إضافة فرد' }).click();
+  const dialog = page.getByRole('dialog', { name: 'إضافة فرد' });
+  await dialog.getByRole('button', { name: 'اختيار من جهات الاتصال' }).click();
+  await expect(dialog.getByLabel('الاسم')).toHaveValue('محمد الصراف');
+  await dialog.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await expect(page.getByTestId('member-row')).toContainText('+96566604341');
+  const [m] = await page.evaluate(async (id) => await window.__hesba.listMembers(id), gid);
+  expect(m.phone).toBe('+96566604341');
+});

@@ -47,6 +47,8 @@
     "name": "Name",
     "phone": "Phone (optional)",
     "phoneHint": "Without a country code, +965 is added automatically.",
+    "fromContacts": "Pick from contacts",
+    "iosContactsHint": "To pick a number from your contacts: tap the number field, then tap “AutoFill Contact” above the keyboard and choose the name.",
     "nameRequired": "Enter the member name",
     "submitAdd": "Add",
     "submitSave": "Save",
