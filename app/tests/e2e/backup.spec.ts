@@ -57,7 +57,7 @@ test('settings lists the three cloud services, each with a step-by-step guide', 
 
   await page.getByTestId('cloud-dropbox').click();
   const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });
-  await expect(sheet.getByRole('listitem')).toHaveCount(4 + 3); // 4 steps + 2 notes + "other devices"
+  await expect(sheet.getByRole('listitem')).toHaveCount(5 + 3); // 5 steps + 2 notes + "other devices"
   await expect(sheet).toContainText('Allow');
   await expect(sheet).toContainText('Apps/Hesba');
   // Not enabled in this build (no app key): the button is there but disabled, with a note.

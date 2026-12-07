@@ -193,6 +193,7 @@
             "steps": [
               "Tap “Connect Dropbox” at the bottom of this page.",
               "You are taken to Dropbox: sign in, or create a free account if you do not have one.",
+              "A warning page “Before you connect this app” may appear because the app is new and has few users: tap “Continue”.",
               "A page asks to allow “Hesba” to access its folder: tap “Allow”.",
               "You come back to Hesba automatically and see “Dropbox connected”."
             ],

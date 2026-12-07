@@ -2945,6 +2945,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
             "steps": [
               "اضغط زر «ربط Dropbox» في أسفل هذه الصفحة.",
               "تنتقل إلى صفحة Dropbox: سجّل الدخول، أو أنشئ حساباً مجانياً إن لم يكن لديك.",
+              "قد تظهر صفحة تحذير «Before you connect this app» لأن البرنامج جديد وعدد مستخدميه قليل: اضغط «Continue» (متابعة).",
               "تظهر صفحة تطلب السماح لتطبيق «Hesba» بالوصول إلى مجلده: اضغط «Allow» (سماح).",
               "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط Dropbox»."
             ],
@@ -3329,6 +3330,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
             "steps": [
               "Tap “Connect Dropbox” at the bottom of this page.",
               "You are taken to Dropbox: sign in, or create a free account if you do not have one.",
+              "A warning page “Before you connect this app” may appear because the app is new and has few users: tap “Continue”.",
               "A page asks to allow “Hesba” to access its folder: tap “Allow”.",
               "You come back to Hesba automatically and see “Dropbox connected”."
             ],
@@ -9255,7 +9257,7 @@ test('settings lists the three cloud services, each with a step-by-step guide', 
 
   await page.getByTestId('cloud-dropbox').click();
   const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });
-  await expect(sheet.getByRole('listitem')).toHaveCount(4 + 3); // 4 steps + 2 notes + "other devices"
+  await expect(sheet.getByRole('listitem')).toHaveCount(5 + 3); // 5 steps + 2 notes + "other devices"
   await expect(sheet).toContainText('Allow');
   await expect(sheet).toContainText('Apps/Hesba');
   // Not enabled in this build (no app key): the button is there but disabled, with a note.
