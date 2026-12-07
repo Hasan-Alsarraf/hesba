@@ -30,8 +30,8 @@ test('set a PIN, reload: locked with no app behind it; wrong PIN is refused; rig
   await expect(lock).toBeVisible();
   await expect(page.getByText('مجموعة سرية')).toHaveCount(0);
 
-  // The on-screen keypad works too (Arabic-Indic digits).
-  for (const d of '٢٤٦٨') await lock.getByRole('button', { name: d, exact: true }).click();
+  // The on-screen keypad works too (Western digits, also in Arabic).
+  for (const d of '2468') await lock.getByRole('button', { name: d, exact: true }).click();
   await lock.getByRole('button', { name: 'فتح' }).click();
   await expect(lock).toHaveCount(0);
   await expect(page.locator('header')).toBeVisible();

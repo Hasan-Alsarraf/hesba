@@ -1,5 +1,6 @@
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { intlLocale } from '../core/money';
 import { Card } from '../ui/components/Card';
 import { StaggerItem, StaggerList } from '../ui/components/StaggerList';
 import { PageHeader } from '../ui/pages/PageHeader';
@@ -63,7 +64,7 @@ export function GuidePage() {
               <li key={s.id}>
                 <a href={`#guide-${s.id}`} onClick={jump(s.id)}
                   className="flex gap-2 rounded-lg px-2 py-1.5 text-muted transition-colors hover:bg-card-2 hover:text-ink">
-                  <span className="tabular w-6 shrink-0 text-accent">{(i + 1).toLocaleString(lang)}</span>
+                  <span className="tabular w-6 shrink-0 text-accent">{(i + 1).toLocaleString(intlLocale(lang))}</span>
                   <span>{s.title}</span>
                 </a>
               </li>

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../core/money';
+import { formatAmount, intlLocale } from '../../core/money';
 import type { Expense, Group, Member } from '../../core/types';
 import { Card } from '../components/Card';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
@@ -31,7 +31,7 @@ export function ExpensesTab({ group, members, expenses, onOpen }: ExpensesTabPro
     if (last?.key === key) last.items.push(e);
     else days.push({ key, at: e.occurredAt, items: [e] });
   }
-  const heading = new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const heading = new Intl.DateTimeFormat(intlLocale(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <div className="grid gap-5">

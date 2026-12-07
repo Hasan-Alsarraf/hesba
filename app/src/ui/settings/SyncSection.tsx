@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { intlLocale } from '../../core/money';
 import { getSetting, repo } from '../../data/repo';
 import { isGoogleConfigured, preloadGoogle, signIn, signOut, signedIn$ } from '../../data/googleAuth';
 import { syncNow, syncState$ } from '../../data/syncService';
@@ -63,7 +64,7 @@ export function SyncSection() {
 
   const lastText = lastSync === undefined
     ? t('settings.sync.never')
-    : t('settings.sync.lastSync', { time: new Date(lastSync).toLocaleString(i18n.language) });
+    : t('settings.sync.lastSync', { time: new Date(lastSync).toLocaleString(intlLocale(i18n.language)) });
 
   return (
     <Card>

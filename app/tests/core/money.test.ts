@@ -33,5 +33,6 @@ describe('money', () => {
     expect(s).toMatch(/^[\d٠-٩][\d٠-٩,.٫٬]*[\d٠-٩] د\.ك$/);
     expect(formatAmount(325, 'USD', 'ar').endsWith(' USD')).toBe(true);
   });
+  test('arabic uses Western digits', () => expect(formatAmount(1234500, 'KWD', 'ar')).toBe('1,234.500 د.ك'));
   test('formats negative', () => expect(formatAmount(-12500, 'KWD', 'en')).toBe('-12.500 KWD'));
 });

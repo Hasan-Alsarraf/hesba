@@ -36,20 +36,24 @@ export function parseAmount(input: string, currency: string): number | null {
   return n;
 }
 
+/** Intl locale for a UI language. Arabic keeps Arabic text but Western digits (0-9) everywhere. */
+export const intlLocale = (lang: string): string => (lang === 'en' ? 'en' : 'ar-u-nu-latn');
+
 export function formatAmount(minor: number, currency: string, locale: 'ar' | 'en'): string {
+  const loc = intlLocale(locale);
   const d = currencyDecimals(currency);
   const neg = minor < 0;
   const abs = Math.abs(minor);
   const base = 10 ** d;
   const major = Math.floor(abs / base);
   const rest = abs - major * base;
-  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const nf = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
   let out = nf.format(major);
   if (d > 0) {
-    const sep = new Intl.NumberFormat(locale, { minimumFractionDigits: 1 })
+    const sep = new Intl.NumberFormat(loc, { minimumFractionDigits: 1 })
       .formatToParts(1.1)
       .find((p) => p.type === 'decimal')?.value ?? '.';
-    const plain = new Intl.NumberFormat(locale, { useGrouping: false, minimumIntegerDigits: d });
+    const plain = new Intl.NumberFormat(loc, { useGrouping: false, minimumIntegerDigits: d });
     out += sep + plain.format(rest);
   }
   const code = currency.toUpperCase();

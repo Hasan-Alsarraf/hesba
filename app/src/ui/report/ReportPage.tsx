@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { formatAmount } from '../../core/money';
+import { formatAmount, intlLocale } from '../../core/money';
 import { buildWorkbook, workbookFileName } from '../../export/excel';
 import { shareOrDownload } from '../../export/download';
 import { getGroup, repo } from '../../data/repo';
@@ -31,7 +31,7 @@ export function ReportPage() {
 
   const { group, allMembers, expenses, settlements, finance } = data;
   const money = (n: number) => formatAmount(n, group.currency, lang);
-  const fmtDate = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
+  const fmtDate = new Intl.DateTimeFormat(intlLocale(lang), { dateStyle: 'medium' });
   const name = (mid: string) => memberLabel(finance, mid, t);
   const total = expenses.reduce((s, e) => s + e.amountMinor, 0);
 

@@ -1,21 +1,18 @@
 import { currencyDecimals } from '../../core/money';
 
-const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
-
 export type Lang = 'ar' | 'en';
 
-export const digitsFor = (lang: Lang): string[] => Array.from(lang === 'ar' ? ARABIC_INDIC : '0123456789');
-export const separatorFor = (lang: Lang): string => (lang === 'ar' ? '٫' : '.');
+/** Digits the keypads type. Always Western (0-9) in both languages; parseAmount still accepts Arabic-Indic input. */
+export const DIGITS: readonly string[] = Array.from('0123456789');
+export const DECIMAL_MARK = '.';
 
-/** Integer minor units -> editable text ("120", "12.5"), digits and decimal mark per language. */
-export function minorToInput(minor: number, currency: string, lang: Lang): string {
+/** Integer minor units -> editable text ("120", "12.5"). */
+export function minorToInput(minor: number, currency: string): string {
   const d = currencyDecimals(currency);
   const base = 10 ** d;
   const major = Math.floor(minor / base);
   const frac = d > 0 ? String(minor - major * base).padStart(d, '0').replace(/0+$/, '') : '';
-  const text = frac ? `${major}.${frac}` : String(major);
-  const digits = digitsFor(lang);
-  return text.replace(/\d/g, (c) => digits[Number(c)]).replace('.', separatorFor(lang));
+  return frac ? `${major}${DECIMAL_MARK}${frac}` : String(major);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

@@ -197,12 +197,14 @@ test('Arabic digits with the Arabic decimal mark are accepted, and the keypad ty
   const first = await page.evaluate(async (gid) => (await window.__hesba.listExpenses(gid))[0].amountMinor, groupId);
   expect(first).toBe(12500);
 
-  // Keypad: 7 . 2 5 then backspace -> 7.2 (default language is Arabic, so the pad shows Arabic-Indic digits).
+  // Keypad: Western digits in calculator order (7 8 9 on top), even in Arabic. 7 . 2 5 then backspace -> 7.2.
   const pad = await openAdd(page);
-  for (const key of ['٧', '٫', '٢', '٥']) await pad.getByRole('button', { name: key, exact: true }).click();
-  await expect(pad.getByLabel('المبلغ')).toHaveValue('٧٫٢٥');
+  const keys = await pad.locator('button').filter({ hasText: /^[0-9.]$/ }).allTextContents();
+  expect(keys).toEqual(['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0']);
+  for (const key of ['7', '.', '2', '5']) await pad.getByRole('button', { name: key, exact: true }).click();
+  await expect(pad.getByLabel('المبلغ')).toHaveValue('7.25');
   await pad.getByRole('button', { name: 'مسح رقم' }).click();
-  await expect(pad.getByLabel('المبلغ')).toHaveValue('٧٫٢');
+  await expect(pad.getByLabel('المبلغ')).toHaveValue('7.2');
   await pad.getByRole('button', { name: 'حفظ' }).click();
   await expect(pad).toBeHidden();
   const second = await page.evaluate(async (gid) => (await window.__hesba.listExpenses(gid))[1].amountMinor, groupId);

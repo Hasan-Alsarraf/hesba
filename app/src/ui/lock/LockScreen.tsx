@@ -5,7 +5,7 @@ import { isGoogleConfigured, loadSignedIn, preloadGoogle, signIn, signedIn$ } fr
 import { LogoMark } from '../components/icons';
 import { ghostButtonClass, inputClass, primaryButtonClass } from '../components/fields';
 import { useShake } from '../components/motion';
-import { digitsFor, type Lang } from '../expenses/amountText';
+import { DIGITS, type Lang } from '../expenses/amountText';
 import { useSubscribable } from '../useSubscribable';
 import { clearPin, lockoutRemaining, matchesWipeWord, tryUnlock, wipeLocalData } from './lockStore';
 
@@ -31,21 +31,21 @@ export function LockScreen() {
           <h1 className="text-2xl font-bold">{t('lock.title')}</h1>
         </div>
         {view === 'pad'
-          ? <PinPad lang={lang} onForgot={() => setView('forgot')} />
+          ? <PinPad onForgot={() => setView('forgot')} />
           : <ForgotPin lang={lang} onBack={() => setView('pad')} />}
       </div>
     </div>
   );
 }
 
-function PinPad({ lang, onForgot }: { lang: Lang; onForgot: () => void }) {
+function PinPad({ onForgot }: { onForgot: () => void }) {
   const { t } = useTranslation();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<'wrong' | null>(null);
   const [wait, setWait] = useState(() => Math.ceil(lockoutRemaining() / 1000));
   const [busy, setBusy] = useState(false);
   const [shakeRef, shake] = useShake<HTMLDivElement>();
-  const digits = digitsFor(lang);
+  const digits = DIGITS;
   const pinRef = useRef(pin);
   useEffect(() => { pinRef.current = pin; });
 

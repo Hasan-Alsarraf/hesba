@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../core/money';
+import { formatAmount, intlLocale } from '../../core/money';
 import type { Transfer } from '../../core/settle';
 import type { Group, Member, Settlement } from '../../core/types';
 import { repo } from '../../data/repo';
@@ -54,7 +54,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
     }, fail);
   };
 
-  const date = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = new Intl.DateTimeFormat(intlLocale(lang), { day: 'numeric', month: 'long', year: 'numeric' });
   const sorted = [...settlements].sort((a, b) => b.occurredAt - a.occurredAt);
 
   return (

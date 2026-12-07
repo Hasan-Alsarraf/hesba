@@ -573,20 +573,24 @@ export function parseAmount(input: string, currency: string): number | null {
   return n;
 }
 
+/** Intl locale for a UI language. Arabic keeps Arabic text but Western digits (0-9) everywhere. */
+export const intlLocale = (lang: string): string => (lang === 'en' ? 'en' : 'ar-u-nu-latn');
+
 export function formatAmount(minor: number, currency: string, locale: 'ar' | 'en'): string {
+  const loc = intlLocale(locale);
   const d = currencyDecimals(currency);
   const neg = minor < 0;
   const abs = Math.abs(minor);
   const base = 10 ** d;
   const major = Math.floor(abs / base);
   const rest = abs - major * base;
-  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const nf = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
   let out = nf.format(major);
   if (d > 0) {
-    const sep = new Intl.NumberFormat(locale, { minimumFractionDigits: 1 })
+    const sep = new Intl.NumberFormat(loc, { minimumFractionDigits: 1 })
       .formatToParts(1.1)
       .find((p) => p.type === 'decimal')?.value ?? '.';
-    const plain = new Intl.NumberFormat(locale, { useGrouping: false, minimumIntegerDigits: d });
+    const plain = new Intl.NumberFormat(loc, { useGrouping: false, minimumIntegerDigits: d });
     out += sep + plain.format(rest);
   }
   const code = currency.toUpperCase();
@@ -1796,6 +1800,7 @@ export async function buildWorkbook(
 ```tsx
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { intlLocale } from '../core/money';
 import { Card } from '../ui/components/Card';
 import { StaggerItem, StaggerList } from '../ui/components/StaggerList';
 import { PageHeader } from '../ui/pages/PageHeader';
@@ -1859,7 +1864,7 @@ export function GuidePage() {
               <li key={s.id}>
                 <a href={`#guide-${s.id}`} onClick={jump(s.id)}
                   className="flex gap-2 rounded-lg px-2 py-1.5 text-muted transition-colors hover:bg-card-2 hover:text-ink">
-                  <span className="tabular w-6 shrink-0 text-accent">{(i + 1).toLocaleString(lang)}</span>
+                  <span className="tabular w-6 shrink-0 text-accent">{(i + 1).toLocaleString(intlLocale(lang))}</span>
                   <span>{s.title}</span>
                 </a>
               </li>
@@ -3435,7 +3440,7 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
                 </button>
               </header>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
             {footer && <div className="border-t border-line px-5 pt-3" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}>{footer}</div>}
             {!footer && <div style={{ height: 'var(--safe-bottom)' }} />}
           </motion.div>
@@ -3865,7 +3870,7 @@ export function useToast(): ToastApi {
 ```tsx
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { digitsFor, separatorFor, type Lang } from './amountText';
+import { DECIMAL_MARK, DIGITS } from './amountText';
 
 interface AmountPadProps {
   value: string;
@@ -3873,7 +3878,6 @@ interface AmountPadProps {
   /** Decimal places of the group's currency. */
   decimals: number;
   currency: string;
-  lang: Lang;
   /** Ref of the element that shakes on invalid input. */
   shakeRef: Ref<HTMLDivElement>;
   invalid?: boolean;
@@ -3882,6 +3886,8 @@ interface AmountPadProps {
 
 const MAX_LENGTH = 14;
 const SEPARATORS = /[.,٫]/;
+/** Calculator layout: 7 8 9 / 4 5 6 / 1 2 3 (then . 0 ⌫). */
+const ROWS = [7, 8, 9, 4, 5, 6, 1, 2, 3];
 
 const keyClass = 'grid h-14 place-items-center rounded-2xl bg-card-2 text-2xl font-semibold text-ink transition-[transform,background-color] active:scale-95 active:bg-line';
 
@@ -3889,10 +3895,10 @@ const keyClass = 'grid h-14 place-items-center rounded-2xl bg-card-2 text-2xl fo
  * Big amount display plus a one-handed keypad. The display is a real input (inputMode decimal), so
  * typing or pasting with the device keyboard works too. Parsing is always done by parseAmount.
  */
-export function AmountPad({ value, onChange, decimals, currency, lang, shakeRef, invalid, describedBy }: AmountPadProps) {
+export function AmountPad({ value, onChange, decimals, currency, shakeRef, invalid, describedBy }: AmountPadProps) {
   const { t } = useTranslation();
-  const digits = digitsFor(lang);
-  const sep = separatorFor(lang);
+  const digits = DIGITS;
+  const sep = DECIMAL_MARK;
 
   const press = (digit: number) => {
     const at = value.search(SEPARATORS);
@@ -3912,7 +3918,7 @@ export function AmountPad({ value, onChange, decimals, currency, lang, shakeRef,
 
   return (
     <div>
-      <div ref={shakeRef} className={`flex items-baseline justify-center gap-2 rounded-3xl border bg-bg px-4 py-3 transition-colors focus-within:border-accent ${invalid ? 'border-neg' : 'border-line'}`}>
+      <div ref={shakeRef} className={`flex min-w-0 items-baseline justify-center gap-2 rounded-3xl border bg-bg px-4 py-3 transition-colors focus-within:border-accent ${invalid ? 'border-neg' : 'border-line'}`}>
         <input
           aria-label={t('expenses.amount')}
           aria-invalid={invalid || undefined}
@@ -3924,13 +3930,14 @@ export function AmountPad({ value, onChange, decimals, currency, lang, shakeRef,
           value={value}
           maxLength={MAX_LENGTH}
           onChange={(e) => onChange(e.target.value)}
-          className="tabular min-w-0 flex-1 bg-transparent text-center text-4xl font-bold text-ink outline-none placeholder:text-muted/50"
+          size={1}
+          className="tabular w-0 min-w-0 flex-1 bg-transparent text-center text-4xl font-bold text-ink outline-none placeholder:text-muted/50"
         />
-        <span className="text-base font-semibold text-muted">{currency}</span>
+        <span className="shrink-0 text-base font-semibold text-muted">{currency}</span>
       </div>
       <div dir="ltr" className="mt-3 grid grid-cols-3 gap-2">
-        {digits.slice(1).map((d, i) => (
-          <button key={d} type="button" className={keyClass} onMouseDown={keep} onClick={() => press(i + 1)}>{d}</button>
+        {ROWS.map((n) => (
+          <button key={n} type="button" className={keyClass} onMouseDown={keep} onClick={() => press(n)}>{digits[n]}</button>
         ))}
         <button type="button" className={keyClass} onMouseDown={keep} onClick={pressSep}
           disabled={decimals === 0}>{sep}</button>
@@ -4043,7 +4050,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const currency = group.currency;
 
   const [now] = useState(() => Date.now());
-  const [amountText, setAmountText] = useState(() => (expense ? minorToInput(expense.amountMinor, currency, lang) : ''));
+  const [amountText, setAmountText] = useState(() => (expense ? minorToInput(expense.amountMinor, currency) : ''));
   const [occurredAt, setOccurredAt] = useState(expense?.occurredAt ?? now);
   const [description, setDescription] = useState(expense?.description ?? '');
   const [category, setCategory] = useState<Category>(expense?.category ?? 'other');
@@ -4128,9 +4135,9 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const sectionTitle = 'mb-2 text-sm font-medium text-muted';
 
   return (
-    <form id={FORM_ID} onSubmit={submit} noValidate className="grid gap-6 pt-1">
+    <form id={FORM_ID} onSubmit={submit} noValidate className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 pt-1">
       <section>
-        <AmountPad value={amountText} decimals={currencyDecimals(currency)} currency={currency} lang={lang}
+        <AmountPad value={amountText} decimals={currencyDecimals(currency)} currency={currency}
           shakeRef={amountShake} invalid={Boolean(errors.amount)} describedBy={errors.amount ? 'amount-error' : undefined}
           onChange={(v) => { setAmountText(v); setErrors((er) => ({ ...er, amount: undefined })); }} />
         {errors.amount && <p id="amount-error" role="alert" className="mt-2 text-center text-sm text-neg">{errors.amount}</p>}
@@ -4198,7 +4205,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
 
       <section>
         <label htmlFor="expense-date" className={labelClass}>{t('expenses.date')}</label>
-        <input id="expense-date" type="datetime-local" className={inputClass} dir="ltr" value={toLocalInput(occurredAt)}
+        <input id="expense-date" type="datetime-local" className={`${inputClass} block w-full min-w-0 appearance-none`} dir="ltr" value={toLocalInput(occurredAt)}
           onChange={(e) => changeDate(e.target.value)} />
       </section>
 
@@ -4218,7 +4225,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
 
 ```tsx
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../core/money';
+import { formatAmount, intlLocale } from '../../core/money';
 import type { Expense, Group, Member } from '../../core/types';
 import { Card } from '../components/Card';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
@@ -4250,7 +4257,7 @@ export function ExpensesTab({ group, members, expenses, onOpen }: ExpensesTabPro
     if (last?.key === key) last.items.push(e);
     else days.push({ key, at: e.occurredAt, items: [e] });
   }
-  const heading = new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const heading = new Intl.DateTimeFormat(intlLocale(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <div className="grid gap-5">
@@ -4336,22 +4343,19 @@ export function ParticipantPicker({ members, selected, onToggle }: ParticipantPi
 ```ts
 import { currencyDecimals } from '../../core/money';
 
-const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
-
 export type Lang = 'ar' | 'en';
 
-export const digitsFor = (lang: Lang): string[] => Array.from(lang === 'ar' ? ARABIC_INDIC : '0123456789');
-export const separatorFor = (lang: Lang): string => (lang === 'ar' ? '٫' : '.');
+/** Digits the keypads type. Always Western (0-9) in both languages; parseAmount still accepts Arabic-Indic input. */
+export const DIGITS: readonly string[] = Array.from('0123456789');
+export const DECIMAL_MARK = '.';
 
-/** Integer minor units -> editable text ("120", "12.5"), digits and decimal mark per language. */
-export function minorToInput(minor: number, currency: string, lang: Lang): string {
+/** Integer minor units -> editable text ("120", "12.5"). */
+export function minorToInput(minor: number, currency: string): string {
   const d = currencyDecimals(currency);
   const base = 10 ** d;
   const major = Math.floor(minor / base);
   const frac = d > 0 ? String(minor - major * base).padStart(d, '0').replace(/0+$/, '') : '';
-  const text = frac ? `${major}.${frac}` : String(major);
-  const digits = digitsFor(lang);
-  return text.replace(/\d/g, (c) => digits[Number(c)]).replace('.', separatorFor(lang));
+  return frac ? `${major}${DECIMAL_MARK}${frac}` : String(major);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -4664,7 +4668,7 @@ import { isGoogleConfigured, loadSignedIn, preloadGoogle, signIn, signedIn$ } fr
 import { LogoMark } from '../components/icons';
 import { ghostButtonClass, inputClass, primaryButtonClass } from '../components/fields';
 import { useShake } from '../components/motion';
-import { digitsFor, type Lang } from '../expenses/amountText';
+import { DIGITS, type Lang } from '../expenses/amountText';
 import { useSubscribable } from '../useSubscribable';
 import { clearPin, lockoutRemaining, matchesWipeWord, tryUnlock, wipeLocalData } from './lockStore';
 
@@ -4690,21 +4694,21 @@ export function LockScreen() {
           <h1 className="text-2xl font-bold">{t('lock.title')}</h1>
         </div>
         {view === 'pad'
-          ? <PinPad lang={lang} onForgot={() => setView('forgot')} />
+          ? <PinPad onForgot={() => setView('forgot')} />
           : <ForgotPin lang={lang} onBack={() => setView('pad')} />}
       </div>
     </div>
   );
 }
 
-function PinPad({ lang, onForgot }: { lang: Lang; onForgot: () => void }) {
+function PinPad({ onForgot }: { onForgot: () => void }) {
   const { t } = useTranslation();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<'wrong' | null>(null);
   const [wait, setWait] = useState(() => Math.ceil(lockoutRemaining() / 1000));
   const [busy, setBusy] = useState(false);
   const [shakeRef, shake] = useShake<HTMLDivElement>();
-  const digits = digitsFor(lang);
+  const digits = DIGITS;
   const pinRef = useRef(pin);
   useEffect(() => { pinRef.current = pin; });
 
@@ -5525,7 +5529,7 @@ export function RouteErrorPage() {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { formatAmount } from '../../core/money';
+import { formatAmount, intlLocale } from '../../core/money';
 import { buildWorkbook, workbookFileName } from '../../export/excel';
 import { shareOrDownload } from '../../export/download';
 import { getGroup, repo } from '../../data/repo';
@@ -5555,7 +5559,7 @@ export function ReportPage() {
 
   const { group, allMembers, expenses, settlements, finance } = data;
   const money = (n: number) => formatAmount(n, group.currency, lang);
-  const fmtDate = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
+  const fmtDate = new Intl.DateTimeFormat(intlLocale(lang), { dateStyle: 'medium' });
   const name = (mid: string) => memberLabel(finance, mid, t);
   const total = expenses.reduce((s, e) => s + e.amountMinor, 0);
 
@@ -5891,6 +5895,7 @@ export function SettingsPage() {
 ```tsx
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { intlLocale } from '../../core/money';
 import { getSetting, repo } from '../../data/repo';
 import { isGoogleConfigured, preloadGoogle, signIn, signOut, signedIn$ } from '../../data/googleAuth';
 import { syncNow, syncState$ } from '../../data/syncService';
@@ -5954,7 +5959,7 @@ export function SyncSection() {
 
   const lastText = lastSync === undefined
     ? t('settings.sync.never')
-    : t('settings.sync.lastSync', { time: new Date(lastSync).toLocaleString(i18n.language) });
+    : t('settings.sync.lastSync', { time: new Date(lastSync).toLocaleString(intlLocale(i18n.language)) });
 
   return (
     <Card>
@@ -6313,7 +6318,7 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
 ```tsx
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../core/money';
+import { formatAmount, intlLocale } from '../../core/money';
 import type { Transfer } from '../../core/settle';
 import type { Group, Member, Settlement } from '../../core/types';
 import { repo } from '../../data/repo';
@@ -6367,7 +6372,7 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
     }, fail);
   };
 
-  const date = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = new Intl.DateTimeFormat(intlLocale(lang), { day: 'numeric', month: 'long', year: 'numeric' });
   const sorted = [...settlements].sort((a, b) => b.occurredAt - a.occurredAt);
 
   return (
@@ -7001,6 +7006,7 @@ describe('money', () => {
     expect(s).toMatch(/^[\d٠-٩][\d٠-٩,.٫٬]*[\d٠-٩] د\.ك$/);
     expect(formatAmount(325, 'USD', 'ar').endsWith(' USD')).toBe(true);
   });
+  test('arabic uses Western digits', () => expect(formatAmount(1234500, 'KWD', 'ar')).toBe('1,234.500 د.ك'));
   test('formats negative', () => expect(formatAmount(-12500, 'KWD', 'en')).toBe('-12.500 KWD'));
 });
 
@@ -8349,12 +8355,14 @@ test('Arabic digits with the Arabic decimal mark are accepted, and the keypad ty
   const first = await page.evaluate(async (gid) => (await window.__hesba.listExpenses(gid))[0].amountMinor, groupId);
   expect(first).toBe(12500);
 
-  // Keypad: 7 . 2 5 then backspace -> 7.2 (default language is Arabic, so the pad shows Arabic-Indic digits).
+  // Keypad: Western digits in calculator order (7 8 9 on top), even in Arabic. 7 . 2 5 then backspace -> 7.2.
   const pad = await openAdd(page);
-  for (const key of ['٧', '٫', '٢', '٥']) await pad.getByRole('button', { name: key, exact: true }).click();
-  await expect(pad.getByLabel('المبلغ')).toHaveValue('٧٫٢٥');
+  const keys = await pad.locator('button').filter({ hasText: /^[0-9.]$/ }).allTextContents();
+  expect(keys).toEqual(['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0']);
+  for (const key of ['7', '.', '2', '5']) await pad.getByRole('button', { name: key, exact: true }).click();
+  await expect(pad.getByLabel('المبلغ')).toHaveValue('7.25');
   await pad.getByRole('button', { name: 'مسح رقم' }).click();
-  await expect(pad.getByLabel('المبلغ')).toHaveValue('٧٫٢');
+  await expect(pad.getByLabel('المبلغ')).toHaveValue('7.2');
   await pad.getByRole('button', { name: 'حفظ' }).click();
   await expect(pad).toBeHidden();
   const second = await page.evaluate(async (gid) => (await window.__hesba.listExpenses(gid))[1].amountMinor, groupId);
@@ -8676,8 +8684,8 @@ test('set a PIN, reload: locked with no app behind it; wrong PIN is refused; rig
   await expect(lock).toBeVisible();
   await expect(page.getByText('مجموعة سرية')).toHaveCount(0);
 
-  // The on-screen keypad works too (Arabic-Indic digits).
-  for (const d of '٢٤٦٨') await lock.getByRole('button', { name: d, exact: true }).click();
+  // The on-screen keypad works too (Western digits, also in Arabic).
+  for (const d of '2468') await lock.getByRole('button', { name: d, exact: true }).click();
   await lock.getByRole('button', { name: 'فتح' }).click();
   await expect(lock).toHaveCount(0);
   await expect(page.locator('header')).toBeVisible();

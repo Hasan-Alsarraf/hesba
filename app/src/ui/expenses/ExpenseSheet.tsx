@@ -95,7 +95,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const currency = group.currency;
 
   const [now] = useState(() => Date.now());
-  const [amountText, setAmountText] = useState(() => (expense ? minorToInput(expense.amountMinor, currency, lang) : ''));
+  const [amountText, setAmountText] = useState(() => (expense ? minorToInput(expense.amountMinor, currency) : ''));
   const [occurredAt, setOccurredAt] = useState(expense?.occurredAt ?? now);
   const [description, setDescription] = useState(expense?.description ?? '');
   const [category, setCategory] = useState<Category>(expense?.category ?? 'other');
@@ -180,9 +180,9 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const sectionTitle = 'mb-2 text-sm font-medium text-muted';
 
   return (
-    <form id={FORM_ID} onSubmit={submit} noValidate className="grid gap-6 pt-1">
+    <form id={FORM_ID} onSubmit={submit} noValidate className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 pt-1">
       <section>
-        <AmountPad value={amountText} decimals={currencyDecimals(currency)} currency={currency} lang={lang}
+        <AmountPad value={amountText} decimals={currencyDecimals(currency)} currency={currency}
           shakeRef={amountShake} invalid={Boolean(errors.amount)} describedBy={errors.amount ? 'amount-error' : undefined}
           onChange={(v) => { setAmountText(v); setErrors((er) => ({ ...er, amount: undefined })); }} />
         {errors.amount && <p id="amount-error" role="alert" className="mt-2 text-center text-sm text-neg">{errors.amount}</p>}
@@ -250,7 +250,7 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
 
       <section>
         <label htmlFor="expense-date" className={labelClass}>{t('expenses.date')}</label>
-        <input id="expense-date" type="datetime-local" className={inputClass} dir="ltr" value={toLocalInput(occurredAt)}
+        <input id="expense-date" type="datetime-local" className={`${inputClass} block w-full min-w-0 appearance-none`} dir="ltr" value={toLocalInput(occurredAt)}
           onChange={(e) => changeDate(e.target.value)} />
       </section>
 

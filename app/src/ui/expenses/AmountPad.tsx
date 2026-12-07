@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { digitsFor, separatorFor, type Lang } from './amountText';
+import { DECIMAL_MARK, DIGITS } from './amountText';
 
 interface AmountPadProps {
   value: string;
@@ -8,7 +8,6 @@ interface AmountPadProps {
   /** Decimal places of the group's currency. */
   decimals: number;
   currency: string;
-  lang: Lang;
   /** Ref of the element that shakes on invalid input. */
   shakeRef: Ref<HTMLDivElement>;
   invalid?: boolean;
@@ -17,6 +16,8 @@ interface AmountPadProps {
 
 const MAX_LENGTH = 14;
 const SEPARATORS = /[.,٫]/;
+/** Calculator layout: 7 8 9 / 4 5 6 / 1 2 3 (then . 0 ⌫). */
+const ROWS = [7, 8, 9, 4, 5, 6, 1, 2, 3];
 
 const keyClass = 'grid h-14 place-items-center rounded-2xl bg-card-2 text-2xl font-semibold text-ink transition-[transform,background-color] active:scale-95 active:bg-line';
 
@@ -24,10 +25,10 @@ const keyClass = 'grid h-14 place-items-center rounded-2xl bg-card-2 text-2xl fo
  * Big amount display plus a one-handed keypad. The display is a real input (inputMode decimal), so
  * typing or pasting with the device keyboard works too. Parsing is always done by parseAmount.
  */
-export function AmountPad({ value, onChange, decimals, currency, lang, shakeRef, invalid, describedBy }: AmountPadProps) {
+export function AmountPad({ value, onChange, decimals, currency, shakeRef, invalid, describedBy }: AmountPadProps) {
   const { t } = useTranslation();
-  const digits = digitsFor(lang);
-  const sep = separatorFor(lang);
+  const digits = DIGITS;
+  const sep = DECIMAL_MARK;
 
   const press = (digit: number) => {
     const at = value.search(SEPARATORS);
@@ -47,7 +48,7 @@ export function AmountPad({ value, onChange, decimals, currency, lang, shakeRef,
 
   return (
     <div>
-      <div ref={shakeRef} className={`flex items-baseline justify-center gap-2 rounded-3xl border bg-bg px-4 py-3 transition-colors focus-within:border-accent ${invalid ? 'border-neg' : 'border-line'}`}>
+      <div ref={shakeRef} className={`flex min-w-0 items-baseline justify-center gap-2 rounded-3xl border bg-bg px-4 py-3 transition-colors focus-within:border-accent ${invalid ? 'border-neg' : 'border-line'}`}>
         <input
           aria-label={t('expenses.amount')}
           aria-invalid={invalid || undefined}
@@ -59,13 +60,14 @@ export function AmountPad({ value, onChange, decimals, currency, lang, shakeRef,
           value={value}
           maxLength={MAX_LENGTH}
           onChange={(e) => onChange(e.target.value)}
-          className="tabular min-w-0 flex-1 bg-transparent text-center text-4xl font-bold text-ink outline-none placeholder:text-muted/50"
+          size={1}
+          className="tabular w-0 min-w-0 flex-1 bg-transparent text-center text-4xl font-bold text-ink outline-none placeholder:text-muted/50"
         />
-        <span className="text-base font-semibold text-muted">{currency}</span>
+        <span className="shrink-0 text-base font-semibold text-muted">{currency}</span>
       </div>
       <div dir="ltr" className="mt-3 grid grid-cols-3 gap-2">
-        {digits.slice(1).map((d, i) => (
-          <button key={d} type="button" className={keyClass} onMouseDown={keep} onClick={() => press(i + 1)}>{d}</button>
+        {ROWS.map((n) => (
+          <button key={n} type="button" className={keyClass} onMouseDown={keep} onClick={() => press(n)}>{digits[n]}</button>
         ))}
         <button type="button" className={keyClass} onMouseDown={keep} onClick={pressSep}
           disabled={decimals === 0}>{sep}</button>
