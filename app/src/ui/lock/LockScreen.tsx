@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { normalizePin } from '../../core/pin';
-import { isGoogleConfigured, loadSignedIn, preloadGoogle, signIn, signedIn$ } from '../../data/googleAuth';
+import { activeProvider$, loadActiveProvider, providerById } from '../../data/cloud';
 import { LogoMark } from '../components/icons';
 import { ghostButtonClass, inputClass, primaryButtonClass } from '../components/fields';
 import { useShake } from '../components/motion';
@@ -124,25 +124,25 @@ function PinPad({ onForgot }: { onForgot: () => void }) {
 
 function ForgotPin({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   const { t } = useTranslation();
-  const signedIn = useSubscribable(signedIn$);
-  const configured = isGoogleConfigured();
+  const provider = providerById(useSubscribable(activeProvider$));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    preloadGoogle();
-    void loadSignedIn().finally(() => setReady(true));
+    void loadActiveProvider().then((id) => providerById(id)?.preload()).finally(() => setReady(true));
   }, []);
 
-  const viaGoogle = configured && signedIn;
+  const viaCloud = provider?.configured() ? provider : undefined;
   if (!ready) return null;
 
   const google = async () => {
     setBusy(true);
     setFailed(false);
     try {
-      await signIn();
+      if (!viaCloud) return;
+      // Dropbox/OneDrive leave the page here; the PIN is cleared when they come back (see main.tsx).
+      await viaCloud.signIn('pinReset');
       await clearPin();
     } catch {
       setFailed(true);
@@ -154,12 +154,12 @@ function ForgotPin({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   return (
     <div data-testid="lock-forgot">
       <h2 className="mb-2 text-lg font-bold">{t('lock.forgot')}</h2>
-      {viaGoogle ? (
+      {viaCloud ? (
         <>
-          <p className="mb-4 text-sm text-muted">{t('lock.resetGoogle')}</p>
+          <p className="mb-4 text-sm text-muted">{t('lock.resetGoogle', { service: viaCloud.name })}</p>
           {failed && <p role="alert" className="mb-3 text-sm text-neg">{t('lock.googleFailed')}</p>}
           <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => void google()}>
-            {t('lock.signInReset')}
+            {t('lock.signInReset', { service: viaCloud.name })}
           </button>
         </>
       ) : (

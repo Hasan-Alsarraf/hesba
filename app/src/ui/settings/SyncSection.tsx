@@ -1,27 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale } from '../../core/money';
+import {
+  activeProvider$, anyProviderConfigured, connect, disconnect, PROVIDERS, providerById, redirectOutcome$, type CloudProvider,
+} from '../../data/cloud';
 import { getSetting, repo } from '../../data/repo';
-import { isGoogleConfigured, preloadGoogle, signIn, signOut, signedIn$ } from '../../data/googleAuth';
 import { syncNow, syncState$ } from '../../data/syncService';
 import { shareOrDownload } from '../../export/download';
 import { Card } from '../components/Card';
+import { ChevronIcon } from '../components/icons';
 import { useToast } from '../components/toastContext';
-import { ghostButtonClass, primaryButtonClass } from '../components/fields';
+import { ghostButtonClass } from '../components/fields';
 import { useSubscribable } from '../useSubscribable';
 import { backupBlob, backupFileName, parseBackup, recordCount } from './backup';
+import { CloudGuideSheet, ProviderMark } from './CloudGuide';
 
 export function SyncSection() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
-  const configured = isGoogleConfigured();
-  const signedIn = useSubscribable(signedIn$);
+  const active = providerById(useSubscribable(activeProvider$));
   const state = useSubscribable(syncState$);
+  const outcome = useSubscribable(redirectOutcome$);
   const [lastSync, setLastSync] = useState<number | undefined>(undefined);
+  const [guide, setGuide] = useState<CloudProvider | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { preloadGoogle(); }, []);
+  // Popup sign-in (Google) needs its script loaded before the tap.
+  useEffect(() => { for (const p of PROVIDERS) if (p.configured()) p.preload(); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -29,10 +35,30 @@ export function SyncSection() {
     return () => { alive = false; };
   }, [state]);
 
-  const doSignIn = async () => {
+  // A Dropbox/OneDrive sign-in that just came back: say how it went, once.
+  useEffect(() => {
+    if (!outcome) return;
+    const service = providerById(outcome.provider)?.name ?? '';
+    toast.show({ message: t(outcome.ok ? 'settings.sync.connected' : 'settings.sync.connectFailed', { service }) });
+    redirectOutcome$.set(null);
+  }, [outcome, t, toast]);
+
+  const doConnect = async (p: CloudProvider) => {
+    try {
+      await connect(p.id); // redirecting services leave the page here
+      setGuide(null);
+      toast.show({ message: t('settings.sync.connected', { service: p.name }) });
+      void syncNow();
+    } catch {
+      toast.show({ message: t('settings.sync.connectFailed', { service: p.name }) });
+    }
+  };
+
+  const reSignIn = async () => {
+    if (!active) return;
     setBusy(true);
     try {
-      await signIn();
+      await active.signIn('connect');
       void syncNow();
     } catch {
       toast.show({ message: t('settings.sync.signInFailed') });
@@ -69,34 +95,60 @@ export function SyncSection() {
   return (
     <Card>
       <h2 className="mb-3 font-semibold">{t('settings.sync.title')}</h2>
-      {!configured ? (
-        <p className="text-sm text-muted" data-testid="sync-not-configured">{t('settings.sync.notConfigured')}</p>
-      ) : !signedIn ? (
+      {!anyProviderConfigured() && (
+        <p className="mb-3 text-sm text-muted" data-testid="sync-not-configured">{t('settings.sync.notConfigured')}</p>
+      )}
+      {!active ? (
         <>
           <p className="mb-3 text-sm text-muted">{t('settings.sync.intro')}</p>
-          <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => void doSignIn()}>
-            {t('settings.sync.signIn')}
-          </button>
+          <ul className="grid gap-2" aria-label={t('settings.sync.cloud.pick')}>
+            {PROVIDERS.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => setGuide(p)} data-testid={`cloud-${p.id}`}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-start transition-colors hover:border-accent/50">
+                  <ProviderMark id={p.id} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{p.name}</span>
+                    <span className="block text-xs text-muted">
+                      {p.configured() ? t(`settings.sync.cloud.providers.${p.id}.tagline`) : t('settings.sync.cloud.notAvailable')}
+                    </span>
+                  </span>
+                  <ChevronIcon size={18} className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       ) : (
         <>
-          <p className="text-sm" data-testid="sync-state">{t(`settings.sync.states.${state}`)}</p>
-          <p className="mt-1 text-xs text-muted">{lastText}</p>
+          <div className="flex items-center gap-3">
+            <ProviderMark id={active.id} />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold" data-testid="sync-provider">{t('settings.sync.connectedTo', { service: active.name })}</p>
+              <p className="text-sm" data-testid="sync-state">{t(`settings.sync.states.${state}`, { service: active.name })}</p>
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs text-muted">{lastText}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {state === 'needsLogin' && (
-              <button type="button" className={ghostButtonClass} disabled={busy} onClick={() => void doSignIn()}>
+              <button type="button" className={ghostButtonClass} disabled={busy} onClick={() => void reSignIn()}>
                 {t('settings.sync.signInAgain')}
               </button>
             )}
             <button type="button" className={ghostButtonClass} disabled={state === 'syncing'} onClick={() => void syncNow()}>
               {t('settings.sync.syncNow')}
             </button>
-            <button type="button" className={ghostButtonClass} onClick={() => void signOut()}>
-              {t('settings.sync.signOut')}
+            <button type="button" className={ghostButtonClass} onClick={() => setGuide(active)}>
+              {t('settings.sync.howTo')}
+            </button>
+            <button type="button" className={ghostButtonClass} onClick={() => void disconnect()}>
+              {t('settings.sync.disconnect')}
             </button>
           </div>
+          <p className="mt-2 text-xs text-muted">{t('settings.sync.disconnectHint')}</p>
         </>
       )}
+      <CloudGuideSheet provider={guide} onClose={() => setGuide(null)} onConnect={active ? undefined : doConnect} />
 
       <div className="mt-5 border-t border-line pt-4">
         <h3 className="mb-1 text-sm font-semibold">{t('settings.sync.backup.title')}</h3>

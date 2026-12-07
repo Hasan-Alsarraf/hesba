@@ -122,11 +122,9 @@
     },
     "sync": {
       "title": "Sync and backup",
-      "notConfigured": "Google sync is not set up yet. Your data is stored on this device, and you can take a manual backup below.",
-      "intro": "Sign in with Google to sync your data across your devices through a private hidden folder in Drive. The app cannot see your other files.",
-      "signIn": "Sign in with Google",
+      "notConfigured": "Cloud sync is not enabled in this build yet. Your data is stored on this device, and you can take a manual backup below.",
+      "intro": "Connect Hesba to your own cloud storage to sync your data across your devices. It is kept in a folder for this app only, inside your own account; the app cannot see your other files. Pick a service to see step-by-step instructions:",
       "signInAgain": "Sign in again",
-      "signOut": "Sign out",
       "syncNow": "Sync now",
       "signInFailed": "Sign-in failed. Please try again.",
       "lastSync": "Last sync: {{time}}",
@@ -136,7 +134,7 @@
         "syncing": "Syncing...",
         "ok": "Synced",
         "offline": "You are offline. Sync will resume when the internet is back.",
-        "needsLogin": "Your Google session ended. Sign in again; your data on this device is safe.",
+        "needsLogin": "Your {{service}} session ended. Sign in again; your data on this device is safe.",
         "error": "Sync failed. Your data on this device is safe."
       },
       "badge": {
@@ -146,7 +144,7 @@
         "offline": "Offline",
         "needsLogin": "Sign-in needed",
         "error": "Sync error",
-        "tapToSignIn": "Sign-in needed. Tap to sign in with Google"
+        "tapToSignIn": "Sign-in needed. Tap to sign in to {{service}}"
       },
       "backup": {
         "title": "Backup",
@@ -158,8 +156,68 @@
         "imported": "Backup merged ({{count}} records)",
         "invalid": "This file is not a valid Hesba backup",
         "importFailed": "Could not import the backup"
+      },
+      "connectedTo": "Connected to {{service}}",
+      "howTo": "How to connect",
+      "disconnect": "Disconnect",
+      "disconnectHint": "Disconnecting keeps your data on this device and in your cloud account as it is.",
+      "connected": "{{service}} connected ✓",
+      "connectFailed": "Could not connect {{service}}. Please try again.",
+      "cloud": {
+        "pick": "Choose a service",
+        "notAvailable": "This service is not enabled in this build of the app yet.",
+        "connect": "Connect {{service}}",
+        "stepsTitle": "Steps",
+        "goodToKnow": "Good to know",
+        "otherDevices": "On your other devices: open Hesba → Settings → choose the same service and sign in with the same account. Data is merged automatically and nothing is deleted.",
+        "troubleTitle": "If connecting does not work",
+        "trouble": "Check your internet connection, try again, and make sure you tap the Allow button on the service's page. Your data on this device is never affected by an attempt.",
+        "providers": {
+          "google": {
+            "tagline": "If you have a Gmail account",
+            "steps": [
+              "Tap “Connect Google Drive” at the bottom of this page.",
+              "A Google window opens: choose your account, or sign in with your Gmail address and password.",
+              "If you see “Google hasn't verified this app”, tap “Advanced”, then “Go to Hesba”.",
+              "Tap “Continue” or “Allow” so the app can keep its file in your account.",
+              "The window closes, you are back in Hesba, and it shows “Synced” ✓ with a green cloud at the top."
+            ],
+            "notes": [
+              "Data is kept in a hidden folder for this app inside Google Drive; it does not appear among your files.",
+              "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
+              "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
+            ]
+          },
+          "dropbox": {
+            "tagline": "Free up to 2 GB",
+            "steps": [
+              "Tap “Connect Dropbox” at the bottom of this page.",
+              "You are taken to Dropbox: sign in, or create a free account if you do not have one.",
+              "A page asks to allow “Hesba” to access its folder: tap “Allow”.",
+              "You come back to Hesba automatically and see “Dropbox connected ✓”."
+            ],
+            "notes": [
+              "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
+              "The connection stays active; you do not need to sign in again on the same device."
+            ]
+          },
+          "onedrive": {
+            "tagline": "If you have Outlook or Hotmail",
+            "steps": [
+              "Tap “Connect OneDrive” at the bottom of this page.",
+              "You are taken to Microsoft: choose your account, or sign in with Outlook, Hotmail or a Microsoft account.",
+              "A permissions page appears: tap “Accept” or “Yes”.",
+              "You come back to Hesba automatically and see “OneDrive connected ✓”."
+            ],
+            "notes": [
+              "A folder Apps/Hesba is created in OneDrive; the app cannot see any file outside it.",
+              "Microsoft may ask you to sign in again from time to time (usually after a day). The cloud icon at the top then turns red: tap it to sign in."
+            ]
+          }
+        }
       }
-    }
+    },
+    "privacy": "Privacy policy"
   },
   "notFound": {
     "title": "Page not found",
@@ -274,10 +332,10 @@
     "delayed": "Too many wrong tries. Try again in {{seconds}} seconds.",
     "forgot": "Forgot PIN?",
     "backToPin": "Back",
-    "resetGoogle": "Sign in with Google on this device to remove the PIN. Your data will not change.",
-    "signInReset": "Sign in with Google and remove PIN",
+    "resetGoogle": "Sign in to {{service}} on this device to remove the PIN. Your data will not change.",
+    "signInReset": "Sign in to {{service}} and remove PIN",
     "googleFailed": "Sign-in failed. Please try again.",
-    "wipeWarning": "Warning: without Google sync the PIN can only be removed by permanently deleting all Hesba data on this device (groups, expenses and transfers). If you have no backup or data in Drive, you will not be able to get it back.",
+    "wipeWarning": "Warning: without cloud sync the PIN can only be removed by permanently deleting all Hesba data on this device (groups, expenses and transfers). If you have no backup or data in your cloud account, you will not be able to get it back.",
     "wipeContinue": "I understand, continue",
     "wipeWord": "DELETE",
     "wipeType": "To confirm, type the word: {{word}}",

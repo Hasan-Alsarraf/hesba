@@ -38,6 +38,8 @@ jobs:
       - run: npm run build
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_DROPBOX_CLIENT_ID: ${{ vars.VITE_DROPBOX_CLIENT_ID }}
+          VITE_ONEDRIVE_CLIENT_ID: ${{ vars.VITE_ONEDRIVE_CLIENT_ID }}
       # The Drive sign-in test page is served at /hesba/spike/.
       - name: Copy spike page
         working-directory: .
@@ -854,6 +856,445 @@ export function waLink(phone: string | undefined, text: string): string {
 
 
 ================================================================================
+app/src/data/cloud/dropbox.ts
+================================================================================
+import type { Snapshot } from '../../core/merge';
+import { RemoteError, type RemoteStore } from '../sync';
+import { createRedirectAuth } from './redirectAuth';
+
+export const DATA_FILE = 'hesba-data.json';
+
+/**
+ * Dropbox, "App folder" access: the app only ever sees Dropbox/Apps/<app name>/, where it keeps
+ * one file. Scopes: files.content.read + files.content.write. token_access_type=offline gives a
+ * long-lived refresh token, so the user signs in once per device.
+ */
+export const dropboxAuth = createRedirectAuth({
+  id: 'dropbox',
+  clientId: () => import.meta.env.VITE_DROPBOX_CLIENT_ID ?? '',
+  authorizeUrl: 'https://www.dropbox.com/oauth2/authorize',
+  tokenUrl: 'https://api.dropboxapi.com/oauth2/token',
+  scope: 'files.content.read files.content.write',
+  authorizeParams: { token_access_type: 'offline' },
+});
+
+const CONTENT = 'https://content.dropboxapi.com/2/files';
+
+export function createDropboxStore(getToken: () => Promise<string>): RemoteStore {
+  async function call(url: string, arg: object, body?: BodyInit): Promise<Response> {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${await getToken()}`,
+        'Dropbox-API-Arg': JSON.stringify(arg),
+        ...(body !== undefined ? { 'Content-Type': 'application/octet-stream' } : {}),
+      },
+      body,
+    });
+    return res;
+  }
+
+  return {
+    async read() {
+      const res = await call(`${CONTENT}/download`, { path: `/${DATA_FILE}` });
+      if (res.status === 409) {
+        // 409 carries a typed error; "path/not_found" just means nothing was saved yet.
+        const err = (await res.json().catch(() => ({}))) as { error_summary?: string };
+        if (err.error_summary?.startsWith('path/not_found')) return null;
+        throw new RemoteError(409, err.error_summary);
+      }
+      if (!res.ok) throw new RemoteError(res.status);
+      return (await res.json()) as Snapshot;
+    },
+    async write(s) {
+      const res = await call(`${CONTENT}/upload`, { path: `/${DATA_FILE}`, mode: 'overwrite', mute: true }, JSON.stringify(s));
+      if (!res.ok) throw new RemoteError(res.status);
+    },
+  };
+}
+
+/** Best-effort revoke of the current token on sign-out. */
+export async function revokeDropbox(): Promise<void> {
+  try {
+    const token = await dropboxAuth.getToken();
+    await fetch('https://api.dropboxapi.com/2/auth/token/revoke', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  } catch { /* already gone or offline: forgetting it locally is enough */ }
+}
+
+
+================================================================================
+app/src/data/cloud/index.ts
+================================================================================
+import { createDriveStore } from '../drive';
+import {
+  clearStoredToken, getToken as googleToken, isGoogleConfigured, preloadGoogle, signIn as googleSignIn, signOut as googleSignOut,
+} from '../googleAuth';
+import { getSetting, setSetting } from '../repo';
+import { createStore, type RemoteStore, type Subscribable } from '../sync';
+import { createDropboxStore, dropboxAuth, revokeDropbox } from './dropbox';
+import { createOneDriveStore, onedriveAuth } from './onedrive';
+import { finishRedirect, type AuthPurpose, type ProviderId, type RedirectOutcome } from './redirectAuth';
+
+export type { ProviderId, RedirectOutcome } from './redirectAuth';
+
+export interface CloudProvider {
+  id: ProviderId;
+  /** Brand name shown in the UI (not translated). */
+  name: string;
+  configured(): boolean;
+  /** True when sign-in leaves the page and comes back (Dropbox, OneDrive); Google uses a popup. */
+  redirects: boolean;
+  preload(): void;
+  /** Interactive sign-in; must run from a tap. Redirecting providers never resolve (the page leaves). */
+  signIn(purpose?: AuthPurpose): Promise<void>;
+  /** Revoke/forget this device's session. */
+  signOut(): Promise<void>;
+  /** Forget tokens locally without any network call (used by the wipe). */
+  forget(): void;
+  store: RemoteStore;
+}
+
+const google: CloudProvider = {
+  id: 'google',
+  name: 'Google Drive',
+  configured: isGoogleConfigured,
+  redirects: false,
+  preload: preloadGoogle,
+  signIn: () => googleSignIn(),
+  signOut: googleSignOut,
+  forget: clearStoredToken,
+  store: createDriveStore(import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '', googleToken),
+};
+
+const dropbox: CloudProvider = {
+  id: 'dropbox',
+  name: 'Dropbox',
+  configured: dropboxAuth.configured,
+  redirects: true,
+  preload: () => {},
+  signIn: (p) => dropboxAuth.signIn(p),
+  signOut: async () => { await revokeDropbox(); dropboxAuth.clear(); },
+  forget: dropboxAuth.clear,
+  store: createDropboxStore(dropboxAuth.getToken),
+};
+
+const onedrive: CloudProvider = {
+  id: 'onedrive',
+  name: 'OneDrive',
+  configured: onedriveAuth.configured,
+  redirects: true,
+  preload: () => {},
+  signIn: (p) => onedriveAuth.signIn(p),
+  signOut: async () => { onedriveAuth.clear(); },
+  forget: onedriveAuth.clear,
+  store: createOneDriveStore(onedriveAuth.getToken),
+};
+
+export const PROVIDERS: readonly CloudProvider[] = [google, dropbox, onedrive];
+export const providerById = (id: ProviderId | null | undefined): CloudProvider | undefined => PROVIDERS.find((p) => p.id === id);
+export const anyProviderConfigured = (): boolean => PROVIDERS.some((p) => p.configured());
+
+const PROVIDER_KEY = 'syncProvider';
+const LEGACY_GOOGLE_KEY = 'googleSignedIn';
+
+/** The service this device syncs with, or null. Survives token expiry (then the state is "needsLogin"). */
+const active = createStore<ProviderId | null>(null);
+export const activeProvider$: Subscribable<ProviderId | null> = active;
+
+export async function loadActiveProvider(): Promise<ProviderId | null> {
+  let id = (await getSetting<ProviderId | null>(PROVIDER_KEY)) ?? null;
+  if (id === null && (await getSetting<boolean>(LEGACY_GOOGLE_KEY)) === true) id = 'google'; // before multi-cloud
+  if (id !== null && !providerById(id)) id = null;
+  active.set(id);
+  return id;
+}
+
+async function setActive(id: ProviderId | null): Promise<void> {
+  await setSetting(PROVIDER_KEY, id);
+  if (id !== 'google') await setSetting(LEGACY_GOOGLE_KEY, false);
+  active.set(id);
+}
+
+/** Popup providers: sign in and switch now. Redirect providers: leave the page (connect() finishes on return). */
+export async function connect(id: ProviderId): Promise<void> {
+  const p = providerById(id);
+  if (!p) throw new Error(`Unknown provider ${id}`);
+  const prev = providerById(active.get());
+  await p.signIn('connect');
+  if (prev && prev.id !== id) await prev.signOut().catch(() => {});
+  p.store.reset?.();
+  await setActive(id);
+}
+
+export async function disconnect(): Promise<void> {
+  const p = providerById(active.get());
+  await setActive(null);
+  if (p) {
+    p.store.reset?.();
+    await p.signOut().catch(() => {});
+  }
+}
+
+/** Forget every provider's tokens on this device (no network). */
+export function forgetAllTokens(): void {
+  for (const p of PROVIDERS) p.forget();
+}
+
+/** The outcome of a sign-in that came back to the app on this page load (shown once in Settings). */
+const outcome = createStore<RedirectOutcome | null>(null);
+export const redirectOutcome$: Subscribable<RedirectOutcome | null> & { set(v: RedirectOutcome | null): void } = outcome;
+
+/** Call once at start-up, before syncing: completes a Dropbox/OneDrive sign-in that just returned. */
+export async function completeCloudRedirect(): Promise<RedirectOutcome | null> {
+  const r = await finishRedirect([dropboxAuth, onedriveAuth]);
+  if (r?.ok && r.purpose === 'connect') {
+    const prev = providerById(active.get() ?? (await loadActiveProvider()));
+    if (prev && prev.id !== r.provider) await prev.signOut().catch(() => {});
+    providerById(r.provider)?.store.reset?.();
+    await setActive(r.provider);
+  }
+  if (r && r.purpose === 'connect') {
+    outcome.set(r);
+    location.hash = '#/settings';
+  }
+  return r;
+}
+
+
+================================================================================
+app/src/data/cloud/onedrive.ts
+================================================================================
+import type { Snapshot } from '../../core/merge';
+import { RemoteError, type RemoteStore } from '../sync';
+import { DATA_FILE } from './dropbox';
+import { createRedirectAuth } from './redirectAuth';
+
+/**
+ * OneDrive through Microsoft Graph, "App folder" only (Files.ReadWrite.AppFolder): the app sees
+ * just OneDrive/Apps/<app name>/. Works with personal Microsoft accounts and work/school accounts.
+ * The app registration must list the redirect URI under the "Single-page application" platform.
+ */
+export const onedriveAuth = createRedirectAuth({
+  id: 'onedrive',
+  clientId: () => import.meta.env.VITE_ONEDRIVE_CLIENT_ID ?? '',
+  authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+  tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+  scope: 'Files.ReadWrite.AppFolder offline_access',
+  authorizeParams: { response_mode: 'query', prompt: 'select_account' },
+  scopeOnToken: true,
+});
+
+const ITEM = `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${DATA_FILE}`;
+
+export function createOneDriveStore(getToken: () => Promise<string>): RemoteStore {
+  const authed = async (url: string, init: RequestInit = {}) =>
+    fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${await getToken()}` } });
+
+  return {
+    async read() {
+      // Metadata first: it carries a short-lived, pre-signed download URL (no auth header needed).
+      const meta = await authed(ITEM);
+      if (meta.status === 404) return null;
+      if (!meta.ok) throw new RemoteError(meta.status);
+      const url = ((await meta.json()) as { '@microsoft.graph.downloadUrl'?: string })['@microsoft.graph.downloadUrl'];
+      if (!url) throw new RemoteError(502, 'no download url');
+      const res = await fetch(url);
+      if (!res.ok) throw new RemoteError(res.status);
+      return (await res.json()) as Snapshot;
+    },
+    async write(s) {
+      const res = await authed(`${ITEM}:/content`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(s),
+      });
+      if (!res.ok) throw new RemoteError(res.status);
+    },
+  };
+}
+
+
+================================================================================
+app/src/data/cloud/redirectAuth.ts
+================================================================================
+import { RemoteError } from '../sync';
+
+/**
+ * OAuth 2.0 authorization code + PKCE with a full-page redirect, for public clients with no secret
+ * (Dropbox, Microsoft). The page leaves for the provider's sign-in and comes back to the app's base
+ * URL with ?code=…&state=…; finishRedirect() then swaps the code for tokens.
+ *
+ * Tokens (access + refresh) live in localStorage, like the Google token: iOS clears sessionStorage
+ * when it kills the home-screen app.
+ */
+
+export type ProviderId = 'google' | 'dropbox' | 'onedrive';
+export type AuthPurpose = 'connect' | 'pinReset';
+
+export interface RedirectAuthConfig {
+  id: Exclude<ProviderId, 'google'>;
+  clientId: () => string;
+  authorizeUrl: string;
+  tokenUrl: string;
+  scope: string;
+  /** Extra query parameters for the authorize URL. */
+  authorizeParams?: Record<string, string>;
+  /** Send `scope` with token requests too (Microsoft wants it). */
+  scopeOnToken?: boolean;
+}
+
+interface StoredTokens { access: string; exp: number; refresh?: string }
+interface Pending { provider: string; verifier: string; state: string; purpose: AuthPurpose; at: number }
+
+const PENDING_KEY = 'hesba.oauth.pending';
+const PENDING_TTL = 30 * 60_000;
+const tokenKey = (id: string) => `hesba.token.${id}`;
+
+export const redirectUri = (): string => new URL(import.meta.env.BASE_URL || '/', location.origin).href;
+
+function b64url(bytes: Uint8Array): string {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function randomString(bytes = 32): string {
+  return b64url(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+export async function pkceChallenge(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return b64url(new Uint8Array(digest));
+}
+
+function readJson<T>(key: string): T | null {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; }
+}
+function writeJson(key: string, v: unknown): void {
+  try {
+    if (v === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(v));
+  } catch { /* storage unavailable */ }
+}
+
+interface TokenResponse { access_token?: string; expires_in?: number | string; refresh_token?: string; error?: string }
+
+export function createRedirectAuth(cfg: RedirectAuthConfig) {
+  let refreshing: Promise<string> | null = null;
+
+  const load = (): StoredTokens | null => {
+    const t = readJson<Partial<StoredTokens>>(tokenKey(cfg.id));
+    return t && typeof t.access === 'string' && typeof t.exp === 'number' ? (t as StoredTokens) : null;
+  };
+  const save = (t: StoredTokens | null) => writeJson(tokenKey(cfg.id), t);
+
+  async function tokenRequest(params: Record<string, string>): Promise<TokenResponse & { status: number }> {
+    const body = new URLSearchParams({ client_id: cfg.clientId(), ...params });
+    if (cfg.scopeOnToken) body.set('scope', cfg.scope);
+    const res = await fetch(cfg.tokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const json = (await res.json().catch(() => ({}))) as TokenResponse;
+    return { ...json, status: res.status };
+  }
+
+  function store(r: TokenResponse, keepRefresh?: string): string {
+    if (!r.access_token) throw new RemoteError(401, r.error ?? 'no_token');
+    save({
+      access: r.access_token,
+      exp: Date.now() + Number(r.expires_in ?? 3600) * 1000,
+      refresh: r.refresh_token ?? keepRefresh,
+    });
+    return r.access_token;
+  }
+
+  return {
+    id: cfg.id,
+    configured: (): boolean => Boolean(cfg.clientId()),
+
+    /** Leaves the page for the provider's sign-in. Must run from a tap. Never resolves (the page navigates). */
+    async signIn(purpose: AuthPurpose = 'connect'): Promise<void> {
+      const verifier = randomString(48);
+      const state = randomString(16);
+      writeJson(PENDING_KEY, { provider: cfg.id, verifier, state, purpose, at: Date.now() } satisfies Pending);
+      const url = new URL(cfg.authorizeUrl);
+      const q = url.searchParams;
+      q.set('client_id', cfg.clientId());
+      q.set('response_type', 'code');
+      q.set('redirect_uri', redirectUri());
+      q.set('scope', cfg.scope);
+      q.set('state', state);
+      q.set('code_challenge', await pkceChallenge(verifier));
+      q.set('code_challenge_method', 'S256');
+      for (const [k, v] of Object.entries(cfg.authorizeParams ?? {})) q.set(k, v);
+      location.assign(url.href);
+      await new Promise<never>(() => {});
+    },
+
+    /** Swaps an authorization code for tokens (called by finishRedirect). */
+    async exchange(code: string, verifier: string): Promise<void> {
+      const r = await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri(), code_verifier: verifier });
+      if (r.status >= 400) throw new RemoteError(r.status, r.error);
+      store(r);
+    },
+
+    /** A valid access token, refreshed when needed. RemoteError(401) when the user must sign in again. */
+    async getToken(): Promise<string> {
+      const t = load();
+      if (!t) throw new RemoteError(401, 'sign-in required');
+      if (t.exp - 60_000 > Date.now()) return t.access;
+      if (!t.refresh) { save(null); throw new RemoteError(401, 'session expired'); }
+      refreshing ??= (async () => {
+        try {
+          const r = await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh! });
+          if (r.status === 400 || r.status === 401) { save(null); throw new RemoteError(401, r.error ?? 'refresh rejected'); }
+          if (r.status >= 400) throw new RemoteError(r.status, r.error);
+          return store(r, t.refresh);
+        } finally {
+          refreshing = null;
+        }
+      })();
+      return refreshing;
+    },
+
+    hasSession: (): boolean => load() !== null,
+    clear: (): void => save(null),
+  };
+}
+
+export type RedirectAuth = ReturnType<typeof createRedirectAuth>;
+
+export interface RedirectOutcome { provider: ProviderId; purpose: AuthPurpose; ok: boolean; error?: string }
+
+/**
+ * On app start: if the URL carries an OAuth answer that matches the pending sign-in, finish it.
+ * Always removes ?code/?state/?error from the address bar. Returns null when there was nothing to do.
+ */
+export async function finishRedirect(auths: RedirectAuth[], loc: Location = location): Promise<RedirectOutcome | null> {
+  const params = new URLSearchParams(loc.search);
+  const code = params.get('code');
+  const state = params.get('state');
+  const error = params.get('error');
+  if (!code && !error) return null;
+  history.replaceState(null, '', loc.pathname + loc.hash);
+
+  const pending = readJson<Pending>(PENDING_KEY);
+  writeJson(PENDING_KEY, null);
+  if (!pending || pending.state !== state || Date.now() - pending.at > PENDING_TTL) return null;
+  const auth = auths.find((a) => a.id === pending.provider);
+  if (!auth) return null;
+  const base = { provider: auth.id, purpose: pending.purpose } as const;
+  if (error || !code) return { ...base, ok: false, error: error ?? 'no_code' };
+  try {
+    await auth.exchange(code, pending.verifier);
+    return { ...base, ok: true };
+  } catch (e) {
+    return { ...base, ok: false, error: e instanceof Error ? e.message : 'exchange_failed' };
+  }
+}
+
+
+================================================================================
 app/src/data/db.ts
 ================================================================================
 import Dexie, { type Table } from 'dexie';
@@ -1565,30 +2006,41 @@ export function createSync(store: RemoteStore, repo: Repo): { syncNow(): Promise
 ================================================================================
 app/src/data/syncService.ts
 ================================================================================
-import { createDriveStore } from './drive';
-import { getToken, isGoogleConfigured, loadSignedIn, signedIn$ } from './googleAuth';
+import { activeProvider$, completeCloudRedirect, loadActiveProvider, providerById, type RedirectOutcome } from './cloud';
 import { changeBus, repo } from './repo';
-import { createSync } from './sync';
+import { createSync, RemoteError, type RemoteStore } from './sync';
 
-const store = createDriveStore(import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '', getToken);
+/** Forwards to the store of whichever cloud service is active on this device. */
+const current = () => {
+  const p = providerById(activeProvider$.get());
+  if (!p) throw new RemoteError(401, 'no cloud service connected');
+  return p.store;
+};
+const store: RemoteStore = {
+  read: () => current().read(),
+  write: (s) => current().write(s),
+  reset: () => providerById(activeProvider$.get())?.store.reset?.(),
+};
 const sync = createSync(store, repo);
-// A different account has a different Drive file: never keep the previous account's cached id.
-signedIn$.subscribe((v) => { if (!v) store.reset?.(); });
 
 export const syncState$ = sync.state$;
 export const DEBOUNCE_MS = 3000;
 
-/** Runs a sync only when Google sync is configured and the user chose it on this device. */
+/** Runs a sync only when a configured cloud service is connected on this device. */
 export async function syncIfEnabled(): Promise<void> {
-  if (!isGoogleConfigured() || !signedIn$.get()) return;
+  const p = providerById(activeProvider$.get());
+  if (!p?.configured()) return;
   await sync.syncNow();
 }
 
 /** Manual trigger (button, right after sign-in). */
 export const syncNow = (): Promise<void> => sync.syncNow();
 
-/** Wires the automatic triggers: app open, debounced local changes, network return. Returns a cleanup. */
-export function startSync(): () => void {
+/**
+ * Wires the automatic triggers: app open, debounced local changes, network return. First finishes
+ * a Dropbox/OneDrive sign-in that just came back (onRedirect gets its outcome). Returns a cleanup.
+ */
+export function startSync(onRedirect?: (r: RedirectOutcome) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const onChange = () => {
     clearTimeout(timer);
@@ -1597,7 +2049,12 @@ export function startSync(): () => void {
   const onOnline = () => void syncIfEnabled();
   changeBus.addEventListener('hesba:changed', onChange);
   window.addEventListener('online', onOnline);
-  void loadSignedIn().then(syncIfEnabled);
+  void (async () => {
+    const r = await completeCloudRedirect().catch(() => null);
+    if (r) onRedirect?.(r);
+    await loadActiveProvider();
+    await syncIfEnabled();
+  })();
   return () => {
     clearTimeout(timer);
     changeBus.removeEventListener('hesba:changed', onChange);
@@ -1985,12 +2442,13 @@ app/src/guide/ar.md
 
 من **الإعدادات** ثم **المزامنة والنسخ الاحتياطي**.
 
-**مزامنة Google Drive:** سجّل الدخول بحساب Google مرة على كل جهاز. يحفظ البرنامج ملفاً واحداً في مجلد خاص ومخفي في Drive حسابك، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
+**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox** أو **OneDrive**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج ملفاً واحداً في مجلد خاص به داخل حسابك أنت (مخفي في Google Drive، وApps/Hesba في Dropbox وOneDrive)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
 
 - **الدمج سجلاً بسجل:** يؤخذ من كل سجل الأحدث تعديلاً، فلا تُستبدل بيانات أحدث بأقدم، حتى لو عدّلت على جهازين بلا إنترنت. والمحذوف لا يعود.
 - بلا إنترنت: كل شيء يعمل، والمزامنة تنتظر.
-- تنتهي جلسة Google تقريباً كل ساعة. إذا صارت أيقونة المزامنة في الشريط العلوي حمراء **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
-- إذا مسحت بيانات المتصفح أو غيّرت جهازك، سجّل الدخول بالحساب نفسه فتعود بياناتك من Drive.
+- إذا انتهت الجلسة (Google كل ساعة تقريباً، وOneDrive أحياناً بعد يوم) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
+- إذا مسحت بيانات المتصفح أو غيّرت جهازك، اربط نفس الخدمة بالحساب نفسه فتعود بياناتك.
+- لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
 **نسخة احتياطية يدوية:**
 - **تصدير نسخة كاملة:** يحفظ كل بياناتك في ملف JSON.
@@ -2006,8 +2464,8 @@ app/src/guide/ar.md
 - الرقم يُحفظ مُجزّأً على الجهاز لا كنص. وهو **قفل للشاشة وليس تشفيراً للبيانات**.
 
 **نسيت الرقم؟** اضغط "نسيت الرقم" في شاشة القفل:
-- إذا كانت المزامنة مع Google مفعّلة على الجهاز: سجّل الدخول بحساب Google من جديد فيُمسح الرقم، وبياناتك كما هي.
-- إذا لم تكن مفعّلة: لا يمكن إعادة التعيين إلا **بحذف بيانات هذا الجهاز كلها**. يظهر تحذير صريح، ويُطلب منك كتابة كلمة تأكيد. لا تفعل ذلك إلا إذا كانت لديك نسخة احتياطية أو بيانات في Drive.
+- إذا كانت المزامنة السحابية مفعّلة على الجهاز: سجّل الدخول إلى خدمتك من جديد فيُمسح الرقم، وبياناتك كما هي.
+- إذا لم تكن مفعّلة: لا يمكن إعادة التعيين إلا **بحذف بيانات هذا الجهاز كلها**. يظهر تحذير صريح، ويُطلب منك كتابة كلمة تأكيد. لا تفعل ذلك إلا إذا كانت لديك نسخة احتياطية أو بيانات في حسابك السحابي.
 
 ## الأسئلة الشائعة
 
@@ -2015,7 +2473,7 @@ app/src/guide/ar.md
 نعم. تسجيل المصاريف وكل الحسابات تعمل بلا إنترنت. المزامنة وحدها تنتظر عودة الاتصال.
 
 ### هل يرى أحد بياناتي؟
-لا. البيانات على جهازك وفي مجلد خاص بالبرنامج في Drive حسابك. لا يوجد خادم لحسبة، ولا تتبع ولا إحصائيات.
+لا. البيانات على جهازك وفي مجلد خاص بالبرنامج داخل حسابك السحابي أنت. لا يوجد خادم لحسبة، ولا تتبع ولا إحصائيات. وتجد **سياسة الخصوصية** في أسفل صفحة الإعدادات.
 
 ### ظهر فرق فلس واحد، هل هذا خطأ؟
 لا. الفلس الزائد يوزَّع بالدور على المشاركين، ومجموع الأنصبة يساوي المبلغ بالضبط. راجع قسم "كيف يُحسب الفلس الزائد".
@@ -2033,7 +2491,7 @@ app/src/guide/ar.md
 الحذف مسموح فقط لمن ليس له مصروف أو تحويل. استخدم **مغادرة** بدلاً منه.
 
 ### غيّرت الجهاز أو مُسحت بياناتي
-سجّل الدخول بحساب Google نفسه في **الإعدادات** فتعود البيانات. أو استورد النسخة الاحتياطية التي صدّرتها.
+اربط نفس الخدمة السحابية بالحساب نفسه في **الإعدادات** فتعود البيانات. أو استورد النسخة الاحتياطية التي صدّرتها.
 
 
 ================================================================================
@@ -2141,12 +2599,13 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Google Drive sync:** sign in with Google once on each device. Hesba keeps one file in a private hidden folder in your Drive; it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive**, **Dropbox** or **OneDrive**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox and OneDrive); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
-- Google ends the session about every hour. When the sync icon in the top bar turns red, **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
-- If you clear browser data or switch devices, sign in with the same account and your data returns from Drive.
+- When the session ends (Google about every hour, OneDrive sometimes after a day) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
+- If you clear browser data or switch devices, connect the same service with the same account and your data returns.
+- To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
 - **Export full backup** saves all your data to a JSON file.
@@ -2162,8 +2621,8 @@ Go to **Settings**, then **PIN lock**.
 - The PIN is stored hashed on the device, not as text. It is a **screen lock, not encryption of the data**.
 
 **Forgot your PIN?** Tap "Forgot PIN" on the lock screen:
-- If Google sync is on for this device: sign in with Google again and the PIN is cleared. Your data stays as it is.
-- If it is not: the only way to reset is to **delete all data on this device**. A clear warning is shown and you must type a confirmation word. Only do this if you have a backup or your data is in Drive.
+- If cloud sync is on for this device: sign in to your service again and the PIN is cleared. Your data stays as it is.
+- If it is not: the only way to reset is to **delete all data on this device**. A clear warning is shown and you must type a confirmation word. Only do this if you have a backup or your data is in your cloud account.
 
 ## Frequently asked questions
 
@@ -2171,7 +2630,7 @@ Go to **Settings**, then **PIN lock**.
 Yes. Recording expenses and all calculations work offline. Only sync waits for a connection.
 
 ### Can anyone see my data?
-No. It lives on your device and in a private folder in your own Drive. Hesba has no server, and no tracking or analytics.
+No. It lives on your device and in a private folder in your own cloud account. Hesba has no server, and no tracking or analytics. The **privacy policy** is linked at the bottom of the Settings page.
 
 ### One fils looks off. Is that a bug?
 No. The extra fils is rotated between participants and the shares always add up to the exact amount. See "How the extra fils are shared".
@@ -2189,7 +2648,7 @@ That is not possible after the first expense. Create a new group with the curren
 Deleting is only allowed for someone with no expenses or transfers. Use **Leave** instead.
 
 ### I changed device or lost my data
-Sign in with the same Google account in **Settings** and your data returns. Or import the backup you exported.
+Connect the same cloud service with the same account in **Settings** and your data returns. Or import the backup you exported.
 
 
 ================================================================================
@@ -2380,11 +2839,9 @@ app/src/i18n/ar.json
     },
     "sync": {
       "title": "المزامنة والنسخ الاحتياطي",
-      "notConfigured": "مزامنة Google غير مفعّلة بعد. بياناتك محفوظة على هذا الجهاز، ويمكنك أخذ نسخة احتياطية يدوياً من الأسفل.",
-      "intro": "سجّل الدخول بحساب Google لتتزامن بياناتك بين أجهزتك عبر مجلد خاص مخفي في Drive. لا يرى البرنامج بقية ملفاتك.",
-      "signIn": "تسجيل الدخول بـ Google",
+      "notConfigured": "المزامنة السحابية غير مفعّلة في هذه النسخة بعد. بياناتك محفوظة على هذا الجهاز، ويمكنك أخذ نسخة احتياطية يدوياً من الأسفل.",
+      "intro": "اربط حسبة بخدمتك السحابية لتتزامن بياناتك بين أجهزتك. تُحفظ في مجلد خاص بالبرنامج داخل حسابك أنت، ولا يرى البرنامج بقية ملفاتك. اختر خدمة لترى طريقة الربط خطوة بخطوة:",
       "signInAgain": "إعادة تسجيل الدخول",
-      "signOut": "تسجيل الخروج",
       "syncNow": "زامن الآن",
       "signInFailed": "تعذّر تسجيل الدخول. حاول مرة أخرى.",
       "lastSync": "آخر مزامنة: {{time}}",
@@ -2394,7 +2851,7 @@ app/src/i18n/ar.json
         "syncing": "جارٍ المزامنة...",
         "ok": "متزامن",
         "offline": "لا يوجد اتصال. ستتم المزامنة عند عودة الإنترنت.",
-        "needsLogin": "انتهت جلسة Google. سجّل الدخول من جديد، وبياناتك على الجهاز سليمة.",
+        "needsLogin": "انتهت جلسة {{service}}. سجّل الدخول من جديد، وبياناتك على الجهاز سليمة.",
         "error": "تعذّرت المزامنة. بياناتك على الجهاز سليمة."
       },
       "badge": {
@@ -2404,7 +2861,7 @@ app/src/i18n/ar.json
         "offline": "بلا اتصال",
         "needsLogin": "يلزم تسجيل الدخول",
         "error": "خطأ في المزامنة",
-        "tapToSignIn": "يلزم تسجيل الدخول. اضغط لتسجيل الدخول بحساب Google"
+        "tapToSignIn": "يلزم تسجيل الدخول. اضغط لتسجيل الدخول إلى {{service}}"
       },
       "backup": {
         "title": "نسخة احتياطية",
@@ -2416,8 +2873,68 @@ app/src/i18n/ar.json
         "imported": "تم دمج النسخة ({{count}} سجل)",
         "invalid": "الملف ليس نسخة صالحة من حسبة",
         "importFailed": "تعذّر استيراد النسخة"
+      },
+      "connectedTo": "متصل بـ {{service}}",
+      "howTo": "طريقة الربط",
+      "disconnect": "فصل الخدمة",
+      "disconnectHint": "عند الفصل تبقى بياناتك على هذا الجهاز وفي حسابك السحابي كما هي.",
+      "connected": "تم ربط {{service}} ✓",
+      "connectFailed": "تعذّر ربط {{service}}. حاول مرة أخرى.",
+      "cloud": {
+        "pick": "اختر الخدمة",
+        "notAvailable": "هذه الخدمة لم تُفعّل بعد في هذه النسخة من البرنامج.",
+        "connect": "ربط {{service}}",
+        "stepsTitle": "الخطوات",
+        "goodToKnow": "معلومات مهمة",
+        "otherDevices": "على أجهزتك الأخرى: افتح حسبة ← الإعدادات ← اختر نفس الخدمة وسجّل الدخول بنفس الحساب. تُدمج البيانات تلقائياً ولا يُحذف شيء.",
+        "troubleTitle": "إذا لم ينجح الربط",
+        "trouble": "تأكد من اتصال الإنترنت، ثم أعد المحاولة واحرص على الضغط على زر السماح في صفحة الخدمة. بياناتك على الجهاز لا تتأثر بأي محاولة.",
+        "providers": {
+          "google": {
+            "tagline": "لمن لديه حساب Gmail",
+            "steps": [
+              "اضغط زر «ربط Google Drive» في أسفل هذه الصفحة.",
+              "تفتح نافذة Google: اختر حسابك، أو سجّل الدخول ببريدك Gmail وكلمة المرور.",
+              "إذا ظهرت رسالة «Google لم يتحقق من هذا التطبيق» اضغط «خيارات متقدمة» (Advanced) ثم «الانتقال إلى Hesba».",
+              "اضغط «متابعة» أو «سماح» (Allow) ليحفظ البرنامج ملفه في حسابك.",
+              "تُغلق النافذة وترجع لحسبة، وتظهر «متزامن» ✓ مع أيقونة سحابة خضراء في الأعلى."
+            ],
+            "notes": [
+              "تُحفظ البيانات في مجلد مخفي خاص بالبرنامج داخل Google Drive، لا يظهر بين ملفاتك.",
+              "تنتهي جلسة Google كل ساعة تقريباً. عندها تصبح أيقونة السحابة في الأعلى حمراء: اضغطها مرة واحدة لتسجيل الدخول وتكمل المزامنة.",
+              "على الآيفون: إذا لم تفتح نافذة Google، افتح الإعدادات ← Safari وأوقف «حظر النوافذ المنبثقة»."
+            ]
+          },
+          "dropbox": {
+            "tagline": "مجاني حتى 2 جيجابايت",
+            "steps": [
+              "اضغط زر «ربط Dropbox» في أسفل هذه الصفحة.",
+              "تنتقل إلى صفحة Dropbox: سجّل الدخول، أو أنشئ حساباً مجانياً إن لم يكن لديك.",
+              "تظهر صفحة تطلب السماح لتطبيق «Hesba» بالوصول إلى مجلده: اضغط «Allow» (سماح).",
+              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط Dropbox ✓»."
+            ],
+            "notes": [
+              "يُنشئ Dropbox مجلداً باسم Apps/Hesba، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
+              "يبقى الربط فعّالاً، ولا تحتاج لتسجيل الدخول مرة أخرى على نفس الجهاز."
+            ]
+          },
+          "onedrive": {
+            "tagline": "لمن لديه بريد Outlook أو Hotmail",
+            "steps": [
+              "اضغط زر «ربط OneDrive» في أسفل هذه الصفحة.",
+              "تنتقل إلى صفحة Microsoft: اختر حسابك، أو سجّل الدخول ببريد Outlook أو Hotmail أو حساب Microsoft.",
+              "تظهر صفحة الأذونات: اضغط «Accept» (قبول) أو «Yes».",
+              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط OneDrive ✓»."
+            ],
+            "notes": [
+              "يُنشأ مجلد Apps/Hesba داخل OneDrive، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
+              "قد تطلب Microsoft إعادة تسجيل الدخول من وقت لآخر (عادة بعد يوم). عندها تصبح أيقونة السحابة في الأعلى حمراء: اضغطها لتسجيل الدخول."
+            ]
+          }
+        }
       }
-    }
+    },
+    "privacy": "سياسة الخصوصية"
   },
   "notFound": {
     "title": "الصفحة غير موجودة",
@@ -2540,10 +3057,10 @@ app/src/i18n/ar.json
     "delayed": "محاولات كثيرة خاطئة. حاول بعد {{seconds}} ثانية.",
     "forgot": "نسيت الرقم؟",
     "backToPin": "رجوع",
-    "resetGoogle": "سجّل الدخول بحساب Google على هذا الجهاز لإلغاء الرقم السري. بياناتك لن تتغير.",
-    "signInReset": "تسجيل الدخول بـ Google وإلغاء الرقم",
+    "resetGoogle": "سجّل الدخول إلى {{service}} على هذا الجهاز لإلغاء الرقم السري. بياناتك لن تتغير.",
+    "signInReset": "تسجيل الدخول إلى {{service}} وإلغاء الرقم",
     "googleFailed": "تعذّر تسجيل الدخول. حاول مرة أخرى.",
-    "wipeWarning": "تحذير: بلا مزامنة Google لا يمكن إلغاء الرقم إلا بحذف كل بيانات حسبة من هذا الجهاز نهائياً (المجموعات والمصاريف والتحويلات). إن لم يكن لديك نسخة احتياطية أو بيانات في Drive فلن تستطيع استرجاعها.",
+    "wipeWarning": "تحذير: بلا مزامنة سحابية لا يمكن إلغاء الرقم إلا بحذف كل بيانات حسبة من هذا الجهاز نهائياً (المجموعات والمصاريف والتحويلات). إن لم يكن لديك نسخة احتياطية أو بيانات في حسابك السحابي فلن تستطيع استرجاعها.",
     "wipeContinue": "أفهم، متابعة",
     "wipeWord": "حذف",
     "wipeType": "للتأكيد اكتب الكلمة: {{word}}",
@@ -2705,11 +3222,9 @@ app/src/i18n/en.json
     },
     "sync": {
       "title": "Sync and backup",
-      "notConfigured": "Google sync is not set up yet. Your data is stored on this device, and you can take a manual backup below.",
-      "intro": "Sign in with Google to sync your data across your devices through a private hidden folder in Drive. The app cannot see your other files.",
-      "signIn": "Sign in with Google",
+      "notConfigured": "Cloud sync is not enabled in this build yet. Your data is stored on this device, and you can take a manual backup below.",
+      "intro": "Connect Hesba to your own cloud storage to sync your data across your devices. It is kept in a folder for this app only, inside your own account; the app cannot see your other files. Pick a service to see step-by-step instructions:",
       "signInAgain": "Sign in again",
-      "signOut": "Sign out",
       "syncNow": "Sync now",
       "signInFailed": "Sign-in failed. Please try again.",
       "lastSync": "Last sync: {{time}}",
@@ -2719,7 +3234,7 @@ app/src/i18n/en.json
         "syncing": "Syncing...",
         "ok": "Synced",
         "offline": "You are offline. Sync will resume when the internet is back.",
-        "needsLogin": "Your Google session ended. Sign in again; your data on this device is safe.",
+        "needsLogin": "Your {{service}} session ended. Sign in again; your data on this device is safe.",
         "error": "Sync failed. Your data on this device is safe."
       },
       "badge": {
@@ -2729,7 +3244,7 @@ app/src/i18n/en.json
         "offline": "Offline",
         "needsLogin": "Sign-in needed",
         "error": "Sync error",
-        "tapToSignIn": "Sign-in needed. Tap to sign in with Google"
+        "tapToSignIn": "Sign-in needed. Tap to sign in to {{service}}"
       },
       "backup": {
         "title": "Backup",
@@ -2741,8 +3256,68 @@ app/src/i18n/en.json
         "imported": "Backup merged ({{count}} records)",
         "invalid": "This file is not a valid Hesba backup",
         "importFailed": "Could not import the backup"
+      },
+      "connectedTo": "Connected to {{service}}",
+      "howTo": "How to connect",
+      "disconnect": "Disconnect",
+      "disconnectHint": "Disconnecting keeps your data on this device and in your cloud account as it is.",
+      "connected": "{{service}} connected ✓",
+      "connectFailed": "Could not connect {{service}}. Please try again.",
+      "cloud": {
+        "pick": "Choose a service",
+        "notAvailable": "This service is not enabled in this build of the app yet.",
+        "connect": "Connect {{service}}",
+        "stepsTitle": "Steps",
+        "goodToKnow": "Good to know",
+        "otherDevices": "On your other devices: open Hesba → Settings → choose the same service and sign in with the same account. Data is merged automatically and nothing is deleted.",
+        "troubleTitle": "If connecting does not work",
+        "trouble": "Check your internet connection, try again, and make sure you tap the Allow button on the service's page. Your data on this device is never affected by an attempt.",
+        "providers": {
+          "google": {
+            "tagline": "If you have a Gmail account",
+            "steps": [
+              "Tap “Connect Google Drive” at the bottom of this page.",
+              "A Google window opens: choose your account, or sign in with your Gmail address and password.",
+              "If you see “Google hasn't verified this app”, tap “Advanced”, then “Go to Hesba”.",
+              "Tap “Continue” or “Allow” so the app can keep its file in your account.",
+              "The window closes, you are back in Hesba, and it shows “Synced” ✓ with a green cloud at the top."
+            ],
+            "notes": [
+              "Data is kept in a hidden folder for this app inside Google Drive; it does not appear among your files.",
+              "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
+              "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
+            ]
+          },
+          "dropbox": {
+            "tagline": "Free up to 2 GB",
+            "steps": [
+              "Tap “Connect Dropbox” at the bottom of this page.",
+              "You are taken to Dropbox: sign in, or create a free account if you do not have one.",
+              "A page asks to allow “Hesba” to access its folder: tap “Allow”.",
+              "You come back to Hesba automatically and see “Dropbox connected ✓”."
+            ],
+            "notes": [
+              "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
+              "The connection stays active; you do not need to sign in again on the same device."
+            ]
+          },
+          "onedrive": {
+            "tagline": "If you have Outlook or Hotmail",
+            "steps": [
+              "Tap “Connect OneDrive” at the bottom of this page.",
+              "You are taken to Microsoft: choose your account, or sign in with Outlook, Hotmail or a Microsoft account.",
+              "A permissions page appears: tap “Accept” or “Yes”.",
+              "You come back to Hesba automatically and see “OneDrive connected ✓”."
+            ],
+            "notes": [
+              "A folder Apps/Hesba is created in OneDrive; the app cannot see any file outside it.",
+              "Microsoft may ask you to sign in again from time to time (usually after a day). The cloud icon at the top then turns red: tap it to sign in."
+            ]
+          }
+        }
       }
-    }
+    },
+    "privacy": "Privacy policy"
   },
   "notFound": {
     "title": "Page not found",
@@ -2857,10 +3432,10 @@ app/src/i18n/en.json
     "delayed": "Too many wrong tries. Try again in {{seconds}} seconds.",
     "forgot": "Forgot PIN?",
     "backToPin": "Back",
-    "resetGoogle": "Sign in with Google on this device to remove the PIN. Your data will not change.",
-    "signInReset": "Sign in with Google and remove PIN",
+    "resetGoogle": "Sign in to {{service}} on this device to remove the PIN. Your data will not change.",
+    "signInReset": "Sign in to {{service}} and remove PIN",
     "googleFailed": "Sign-in failed. Please try again.",
-    "wipeWarning": "Warning: without Google sync the PIN can only be removed by permanently deleting all Hesba data on this device (groups, expenses and transfers). If you have no backup or data in Drive, you will not be able to get it back.",
+    "wipeWarning": "Warning: without cloud sync the PIN can only be removed by permanently deleting all Hesba data on this device (groups, expenses and transfers). If you have no backup or data in your cloud account, you will not be able to get it back.",
     "wipeContinue": "I understand, continue",
     "wipeWord": "DELETE",
     "wipeType": "To confirm, type the word: {{word}}",
@@ -2930,13 +3505,15 @@ import { listExpenses, listGroups, listMembers, listSettlements, repo } from './
 import { startSync } from './data/syncService'
 import { requestPersistentStorage } from './data/persist'
 import { loadSettings } from './ui/settings/settingsStore'
+import { clearPin } from './ui/lock/lockStore'
 
 loadSettings().catch((err: unknown) => {
   // IndexedDB unavailable: keep the boot/default settings (already applied) and carry on.
   console.error('Failed to load settings', err)
 })
 
-startSync()
+// A "forgot PIN" sign-in with Dropbox/OneDrive comes back here: proving the account removes the PIN.
+startSync((r) => { if (r.ok && r.purpose === 'pinReset') void clearPin() })
 
 // Ask the browser not to evict our local data on its own (best effort, silent).
 void requestPersistentStorage()
@@ -3571,7 +4148,7 @@ app/src/ui/components/SyncBadge.tsx
 ================================================================================
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isGoogleConfigured, preloadGoogle, signIn, signedIn$ } from '../../data/googleAuth';
+import { activeProvider$, providerById } from '../../data/cloud';
 import { syncNow, syncState$ } from '../../data/syncService';
 import type { SyncState } from '../../data/sync';
 import { useSubscribable } from '../useSubscribable';
@@ -3590,28 +4167,28 @@ const BADGE = 'grid size-10 place-items-center rounded-full border border-line b
 
 /**
  * Small cloud icon in the top bar showing the sync state. Hidden when sync is not in use.
- * When the Google session has ended (about hourly) it becomes a button: the tap is the user
- * gesture Google's sign-in popup needs, and sync resumes right after.
+ * When the cloud session has ended it becomes a button: the tap is the user gesture a sign-in
+ * popup needs (Google), or starts the sign-in redirect (Dropbox, OneDrive); sync resumes right after.
  */
 export function SyncBadge() {
   const { t } = useTranslation();
   const toast = useToast();
   const state = useSubscribable(syncState$);
-  const signedIn = useSubscribable(signedIn$);
+  const provider = providerById(useSubscribable(activeProvider$));
   const [busy, setBusy] = useState(false);
   const needsLogin = state === 'needsLogin';
-  // Load Google's script early so the tap opens the popup without awaiting anything first.
-  useEffect(() => { if (needsLogin) preloadGoogle(); }, [needsLogin]);
-  if (!isGoogleConfigured() || !signedIn) return null;
+  // Load the popup script (Google) early so the tap opens it without awaiting anything first.
+  useEffect(() => { if (needsLogin) provider?.preload(); }, [needsLogin, provider]);
+  if (!provider?.configured()) return null;
   const icon = <CloudIcon state={state} />;
 
   if (needsLogin) {
-    const label = t('settings.sync.badge.tapToSignIn');
+    const label = t('settings.sync.badge.tapToSignIn', { service: provider.name });
     const reconnect = async () => {
       if (busy) return;
       setBusy(true);
       try {
-        await signIn();
+        await provider.signIn('connect'); // Dropbox/OneDrive leave the page and come back signed in
         void syncNow();
       } catch {
         toast.show({ message: t('settings.sync.signInFailed') });
@@ -4794,7 +5371,7 @@ app/src/ui/lock/LockScreen.tsx
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { normalizePin } from '../../core/pin';
-import { isGoogleConfigured, loadSignedIn, preloadGoogle, signIn, signedIn$ } from '../../data/googleAuth';
+import { activeProvider$, loadActiveProvider, providerById } from '../../data/cloud';
 import { LogoMark } from '../components/icons';
 import { ghostButtonClass, inputClass, primaryButtonClass } from '../components/fields';
 import { useShake } from '../components/motion';
@@ -4917,25 +5494,25 @@ function PinPad({ onForgot }: { onForgot: () => void }) {
 
 function ForgotPin({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   const { t } = useTranslation();
-  const signedIn = useSubscribable(signedIn$);
-  const configured = isGoogleConfigured();
+  const provider = providerById(useSubscribable(activeProvider$));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    preloadGoogle();
-    void loadSignedIn().finally(() => setReady(true));
+    void loadActiveProvider().then((id) => providerById(id)?.preload()).finally(() => setReady(true));
   }, []);
 
-  const viaGoogle = configured && signedIn;
+  const viaCloud = provider?.configured() ? provider : undefined;
   if (!ready) return null;
 
   const google = async () => {
     setBusy(true);
     setFailed(false);
     try {
-      await signIn();
+      if (!viaCloud) return;
+      // Dropbox/OneDrive leave the page here; the PIN is cleared when they come back (see main.tsx).
+      await viaCloud.signIn('pinReset');
       await clearPin();
     } catch {
       setFailed(true);
@@ -4947,12 +5524,12 @@ function ForgotPin({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   return (
     <div data-testid="lock-forgot">
       <h2 className="mb-2 text-lg font-bold">{t('lock.forgot')}</h2>
-      {viaGoogle ? (
+      {viaCloud ? (
         <>
-          <p className="mb-4 text-sm text-muted">{t('lock.resetGoogle')}</p>
+          <p className="mb-4 text-sm text-muted">{t('lock.resetGoogle', { service: viaCloud.name })}</p>
           {failed && <p role="alert" className="mb-3 text-sm text-neg">{t('lock.googleFailed')}</p>}
           <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => void google()}>
-            {t('lock.signInReset')}
+            {t('lock.signInReset', { service: viaCloud.name })}
           </button>
         </>
       ) : (
@@ -5013,7 +5590,7 @@ app/src/ui/lock/lockStore.ts
 ================================================================================
 import { hashPin, isValidPin, verifyPin, type StoredPin } from '../../core/pin';
 import { db } from '../../data/db';
-import { clearStoredToken } from '../../data/googleAuth';
+import { forgetAllTokens } from '../../data/cloud';
 import { getSetting, setSetting } from '../../data/repo';
 import { createStore, type Subscribable } from '../../data/sync';
 
@@ -5144,7 +5721,7 @@ export async function clearPin(): Promise<void> {
  */
 export async function wipeLocalData(): Promise<void> {
   await db.delete();
-  clearStoredToken();
+  forgetAllTokens();
   try {
     localStorage.removeItem(FAIL_KEY);
     sessionStorage.clear();
@@ -5917,6 +6494,120 @@ app/src/ui/report/print.css
 
 
 ================================================================================
+app/src/ui/settings/CloudGuide.tsx
+================================================================================
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { CloudProvider, ProviderId } from '../../data/cloud';
+import { primaryButtonClass } from '../components/fields';
+import { Sheet } from '../components/Sheet';
+
+/** Simple service marks in each service's colour (generic shapes, not the official logos). */
+export function ProviderMark({ id, size = 36 }: { id: ProviderId; size?: number }) {
+  const common = { width: size, height: size, viewBox: '0 0 36 36', 'aria-hidden': true, focusable: false } as const;
+  if (id === 'google') {
+    return (
+      <svg {...common}>
+        <rect width="36" height="36" rx="10" fill="#e8f0fe" />
+        <path d="M14.5 8h7l8 13.5-3.5 6h-15L7.5 21.5Z" fill="none" stroke="#1a73e8" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M14.5 8 22 21.5H7.5M21.5 8 14 21.5M11 27.5l3.5-6h15" fill="none" stroke="#34a853" strokeWidth="2.2" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (id === 'dropbox') {
+    return (
+      <svg {...common}>
+        <rect width="36" height="36" rx="10" fill="#e6efff" />
+        <path d="m12 9-6 4 6 4 6-4Zm12 0-6 4 6 4 6-4ZM12 17l-6 4 6 4 6-4Zm12 0-6 4 6 4 6-4Zm-12 9.5 6 4 6-4" fill="#0061ff" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect width="36" height="36" rx="10" fill="#e5f1fb" />
+      <path d="M11 26a5 5 0 0 1-.6-9.96A7.5 7.5 0 0 1 24.6 14 5.5 5.5 0 0 1 25 26Z" fill="#0078d4" />
+    </svg>
+  );
+}
+
+interface GuideProps {
+  provider: CloudProvider | null;
+  onClose: () => void;
+  /** Hidden when the guide is opened just to read (already connected). */
+  onConnect?: (p: CloudProvider) => Promise<void>;
+}
+
+/** Step-by-step instructions for connecting one cloud service, with the connect button at the end. */
+export function CloudGuideSheet({ provider, onClose, onConnect }: GuideProps) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const id = provider?.id;
+  const steps = id ? (t(`settings.sync.cloud.providers.${id}.steps`, { returnObjects: true }) as string[]) : [];
+  const notes = id ? (t(`settings.sync.cloud.providers.${id}.notes`, { returnObjects: true }) as string[]) : [];
+  const available = provider?.configured() ?? false;
+
+  const connect = async () => {
+    if (!provider || !onConnect) return;
+    setBusy(true);
+    try {
+      await onConnect(provider);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open={provider !== null} onClose={onClose} title={provider ? t('settings.sync.cloud.connect', { service: provider.name }) : ''}
+      footer={provider && onConnect ? (
+        <>
+          {!available && <p role="note" className="mb-2 text-center text-sm text-muted">{t('settings.sync.cloud.notAvailable')}</p>}
+          <button type="button" className={primaryButtonClass} disabled={!available || busy} onClick={() => void connect()}>
+            {t('settings.sync.cloud.connect', { service: provider.name })}
+          </button>
+        </>
+      ) : undefined}>
+      {provider && (
+        <div className="grid gap-5 pt-1" data-testid={`cloud-guide-${provider.id}`}>
+          <div className="flex items-center gap-3">
+            <ProviderMark id={provider.id} size={44} />
+            <div>
+              <p className="font-semibold">{provider.name}</p>
+              <p className="text-sm text-muted">{t(`settings.sync.cloud.providers.${provider.id}.tagline`)}</p>
+            </div>
+          </div>
+
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">{t('settings.sync.cloud.stepsTitle')}</h3>
+            <ol className="grid gap-2.5">
+              {steps.map((s, i) => (
+                <li key={i} className="flex gap-3 text-[0.95rem] leading-relaxed">
+                  <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-accent/15 text-sm font-bold text-accent">{i + 1}</span>
+                  <span className="pt-0.5">{s}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="rounded-2xl border border-line bg-bg p-3.5">
+            <h3 className="mb-2 text-sm font-semibold">{t('settings.sync.cloud.goodToKnow')}</h3>
+            <ul className="grid list-disc gap-1.5 ps-5 text-sm leading-relaxed text-muted">
+              {notes.map((n, i) => <li key={i}>{n}</li>)}
+              <li>{t('settings.sync.cloud.otherDevices')}</li>
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-sm font-semibold">{t('settings.sync.cloud.troubleTitle')}</h3>
+            <p className="text-sm leading-relaxed text-muted">{t('settings.sync.cloud.trouble')}</p>
+          </section>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+
+================================================================================
 app/src/ui/settings/PinSection.tsx
 ================================================================================
 import { useState, type FormEvent } from 'react';
@@ -6068,6 +6759,11 @@ export function SettingsPage() {
           <PinSection />
         </StaggerItem>
       </StaggerList>
+      <p className="mt-6 text-center text-sm">
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener" className="text-muted underline underline-offset-4 hover:text-ink">
+          {t('settings.privacy')}
+        </a>
+      </p>
     </>
   );
 }
@@ -6079,27 +6775,33 @@ app/src/ui/settings/SyncSection.tsx
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale } from '../../core/money';
+import {
+  activeProvider$, anyProviderConfigured, connect, disconnect, PROVIDERS, providerById, redirectOutcome$, type CloudProvider,
+} from '../../data/cloud';
 import { getSetting, repo } from '../../data/repo';
-import { isGoogleConfigured, preloadGoogle, signIn, signOut, signedIn$ } from '../../data/googleAuth';
 import { syncNow, syncState$ } from '../../data/syncService';
 import { shareOrDownload } from '../../export/download';
 import { Card } from '../components/Card';
+import { ChevronIcon } from '../components/icons';
 import { useToast } from '../components/toastContext';
-import { ghostButtonClass, primaryButtonClass } from '../components/fields';
+import { ghostButtonClass } from '../components/fields';
 import { useSubscribable } from '../useSubscribable';
 import { backupBlob, backupFileName, parseBackup, recordCount } from './backup';
+import { CloudGuideSheet, ProviderMark } from './CloudGuide';
 
 export function SyncSection() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
-  const configured = isGoogleConfigured();
-  const signedIn = useSubscribable(signedIn$);
+  const active = providerById(useSubscribable(activeProvider$));
   const state = useSubscribable(syncState$);
+  const outcome = useSubscribable(redirectOutcome$);
   const [lastSync, setLastSync] = useState<number | undefined>(undefined);
+  const [guide, setGuide] = useState<CloudProvider | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { preloadGoogle(); }, []);
+  // Popup sign-in (Google) needs its script loaded before the tap.
+  useEffect(() => { for (const p of PROVIDERS) if (p.configured()) p.preload(); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -6107,10 +6809,30 @@ export function SyncSection() {
     return () => { alive = false; };
   }, [state]);
 
-  const doSignIn = async () => {
+  // A Dropbox/OneDrive sign-in that just came back: say how it went, once.
+  useEffect(() => {
+    if (!outcome) return;
+    const service = providerById(outcome.provider)?.name ?? '';
+    toast.show({ message: t(outcome.ok ? 'settings.sync.connected' : 'settings.sync.connectFailed', { service }) });
+    redirectOutcome$.set(null);
+  }, [outcome, t, toast]);
+
+  const doConnect = async (p: CloudProvider) => {
+    try {
+      await connect(p.id); // redirecting services leave the page here
+      setGuide(null);
+      toast.show({ message: t('settings.sync.connected', { service: p.name }) });
+      void syncNow();
+    } catch {
+      toast.show({ message: t('settings.sync.connectFailed', { service: p.name }) });
+    }
+  };
+
+  const reSignIn = async () => {
+    if (!active) return;
     setBusy(true);
     try {
-      await signIn();
+      await active.signIn('connect');
       void syncNow();
     } catch {
       toast.show({ message: t('settings.sync.signInFailed') });
@@ -6147,34 +6869,60 @@ export function SyncSection() {
   return (
     <Card>
       <h2 className="mb-3 font-semibold">{t('settings.sync.title')}</h2>
-      {!configured ? (
-        <p className="text-sm text-muted" data-testid="sync-not-configured">{t('settings.sync.notConfigured')}</p>
-      ) : !signedIn ? (
+      {!anyProviderConfigured() && (
+        <p className="mb-3 text-sm text-muted" data-testid="sync-not-configured">{t('settings.sync.notConfigured')}</p>
+      )}
+      {!active ? (
         <>
           <p className="mb-3 text-sm text-muted">{t('settings.sync.intro')}</p>
-          <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => void doSignIn()}>
-            {t('settings.sync.signIn')}
-          </button>
+          <ul className="grid gap-2" aria-label={t('settings.sync.cloud.pick')}>
+            {PROVIDERS.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => setGuide(p)} data-testid={`cloud-${p.id}`}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-start transition-colors hover:border-accent/50">
+                  <ProviderMark id={p.id} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{p.name}</span>
+                    <span className="block text-xs text-muted">
+                      {p.configured() ? t(`settings.sync.cloud.providers.${p.id}.tagline`) : t('settings.sync.cloud.notAvailable')}
+                    </span>
+                  </span>
+                  <ChevronIcon size={18} className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       ) : (
         <>
-          <p className="text-sm" data-testid="sync-state">{t(`settings.sync.states.${state}`)}</p>
-          <p className="mt-1 text-xs text-muted">{lastText}</p>
+          <div className="flex items-center gap-3">
+            <ProviderMark id={active.id} />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold" data-testid="sync-provider">{t('settings.sync.connectedTo', { service: active.name })}</p>
+              <p className="text-sm" data-testid="sync-state">{t(`settings.sync.states.${state}`, { service: active.name })}</p>
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs text-muted">{lastText}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {state === 'needsLogin' && (
-              <button type="button" className={ghostButtonClass} disabled={busy} onClick={() => void doSignIn()}>
+              <button type="button" className={ghostButtonClass} disabled={busy} onClick={() => void reSignIn()}>
                 {t('settings.sync.signInAgain')}
               </button>
             )}
             <button type="button" className={ghostButtonClass} disabled={state === 'syncing'} onClick={() => void syncNow()}>
               {t('settings.sync.syncNow')}
             </button>
-            <button type="button" className={ghostButtonClass} onClick={() => void signOut()}>
-              {t('settings.sync.signOut')}
+            <button type="button" className={ghostButtonClass} onClick={() => setGuide(active)}>
+              {t('settings.sync.howTo')}
+            </button>
+            <button type="button" className={ghostButtonClass} onClick={() => void disconnect()}>
+              {t('settings.sync.disconnect')}
             </button>
           </div>
+          <p className="mt-2 text-xs text-muted">{t('settings.sync.disconnectHint')}</p>
         </>
       )}
+      <CloudGuideSheet provider={guide} onClose={() => setGuide(null)} onConnect={active ? undefined : doConnect} />
 
       <div className="mt-5 border-t border-line pt-4">
         <h3 className="mb-1 text-sm font-semibold">{t('settings.sync.backup.title')}</h3>
@@ -6807,6 +7555,10 @@ app/src/vite-env.d.ts
 interface ImportMetaEnv {
   /** OAuth client ID for Google Drive sync (not a secret). Empty/unset disables Google sync. */
   readonly VITE_GOOGLE_CLIENT_ID?: string;
+  /** Dropbox "App key" (not a secret). Empty/unset hides Dropbox. */
+  readonly VITE_DROPBOX_CLIENT_ID?: string;
+  /** Microsoft Entra "Application (client) ID" for OneDrive (not a secret). Empty/unset hides OneDrive. */
+  readonly VITE_ONEDRIVE_CLIENT_ID?: string;
 }
 
 interface ImportMeta {
@@ -7447,6 +8199,175 @@ describe('groupSummaryMessage', () => {
   test('all settled', () => {
     const msg = groupSummaryMessage('G', [bal('h', 0, 0, 0)], [], names, 'KWD', 'en');
     expect(msg).toContain('settled');
+  });
+});
+
+
+================================================================================
+app/tests/data/cloud.test.ts
+================================================================================
+// @vitest-environment jsdom
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDropboxStore } from '../../src/data/cloud/dropbox';
+import { createOneDriveStore } from '../../src/data/cloud/onedrive';
+import { createRedirectAuth, finishRedirect, pkceChallenge, redirectUri } from '../../src/data/cloud/redirectAuth';
+import type { Snapshot } from '../../src/core/merge';
+
+const SNAP: Snapshot = { schema: 1, groups: [], members: [], expenses: [], settlements: [], exportedAt: 5 };
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const auth = () => createRedirectAuth({
+  id: 'dropbox',
+  clientId: () => 'app-key',
+  authorizeUrl: 'https://auth.example/authorize',
+  tokenUrl: 'https://auth.example/token',
+  scope: 'a b',
+  authorizeParams: { token_access_type: 'offline' },
+});
+
+let fetchMock: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  localStorage.clear();
+  fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('PKCE redirect sign-in', () => {
+  it('computes the RFC 7636 S256 challenge', async () => {
+    expect(await pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+  });
+
+  it('signIn sends the user to the authorize URL with PKCE and a remembered state', async () => {
+    const assign = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, origin: 'https://site.test', assign } as Location);
+    void auth().signIn('connect');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+    const url = new URL(assign.mock.calls[0][0] as string);
+    const pending = JSON.parse(localStorage.getItem('hesba.oauth.pending')!) as { state: string; verifier: string; purpose: string };
+    expect(url.origin + url.pathname).toBe('https://auth.example/authorize');
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: 'app-key', response_type: 'code', scope: 'a b', state: pending.state,
+      code_challenge_method: 'S256', token_access_type: 'offline', redirect_uri: new URL(import.meta.env.BASE_URL, 'https://site.test').href,
+    });
+    expect(url.searchParams.get('code_challenge')).toBe(await pkceChallenge(pending.verifier));
+    expect(pending.purpose).toBe('connect');
+  });
+
+  it('finishRedirect exchanges the code only when the state matches, and cleans the address bar', async () => {
+    const a = auth();
+    localStorage.setItem('hesba.oauth.pending', JSON.stringify({ provider: 'dropbox', verifier: 'v', state: 's1', purpose: 'pinReset', at: Date.now() }));
+    const replace = vi.spyOn(history, 'replaceState');
+    fetchMock.mockResolvedValue(json(200, { access_token: 'AT', expires_in: 14400, refresh_token: 'RT' }));
+    const loc = { search: '?code=C&state=s1', pathname: '/hesba/', hash: '' } as Location;
+
+    expect(await finishRedirect([a], loc)).toEqual({ provider: 'dropbox', purpose: 'pinReset', ok: true });
+    expect(replace).toHaveBeenCalledWith(null, '', '/hesba/');
+    const body = new URLSearchParams(fetchMock.mock.calls[0][1].body as URLSearchParams);
+    expect(Object.fromEntries(body)).toMatchObject({ grant_type: 'authorization_code', code: 'C', code_verifier: 'v', client_id: 'app-key', redirect_uri: redirectUri() });
+    expect(await a.getToken()).toBe('AT');
+    expect(localStorage.getItem('hesba.oauth.pending')).toBeNull();
+  });
+
+  it('ignores an answer whose state does not match (no token request)', async () => {
+    localStorage.setItem('hesba.oauth.pending', JSON.stringify({ provider: 'dropbox', verifier: 'v', state: 'mine', purpose: 'connect', at: Date.now() }));
+    const loc = { search: '?code=C&state=forged', pathname: '/hesba/', hash: '' } as Location;
+    expect(await finishRedirect([auth()], loc)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a denied consent as a failed outcome', async () => {
+    localStorage.setItem('hesba.oauth.pending', JSON.stringify({ provider: 'dropbox', verifier: 'v', state: 's', purpose: 'connect', at: Date.now() }));
+    const loc = { search: '?error=access_denied&state=s', pathname: '/hesba/', hash: '' } as Location;
+    expect(await finishRedirect([auth()], loc)).toEqual({ provider: 'dropbox', purpose: 'connect', ok: false, error: 'access_denied' });
+  });
+
+  it('refreshes an expired access token with the refresh token (once for parallel callers)', async () => {
+    localStorage.setItem('hesba.token.dropbox', JSON.stringify({ access: 'old', exp: Date.now() - 1, refresh: 'RT' }));
+    fetchMock.mockResolvedValue(json(200, { access_token: 'new', expires_in: 3600 }));
+    const a = auth();
+    expect(await Promise.all([a.getToken(), a.getToken()])).toEqual(['new', 'new']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem('hesba.token.dropbox')!)).toMatchObject({ access: 'new', refresh: 'RT' });
+  });
+
+  it('a rejected refresh token means "sign in again" (401) and forgets the session', async () => {
+    localStorage.setItem('hesba.token.dropbox', JSON.stringify({ access: 'old', exp: Date.now() - 1, refresh: 'RT' }));
+    fetchMock.mockResolvedValue(json(400, { error: 'invalid_grant' }));
+    const a = auth();
+    await expect(a.getToken()).rejects.toMatchObject({ status: 401 });
+    expect(a.hasSession()).toBe(false);
+  });
+
+  it('with no session at all, getToken asks for sign-in without any network call', async () => {
+    await expect(auth().getToken()).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Dropbox store', () => {
+  const store = createDropboxStore(async () => 'TOK');
+
+  it('reads the file, and treats path/not_found as "nothing saved yet"', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, SNAP));
+    expect(await store.read()).toEqual(SNAP);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://content.dropboxapi.com/2/files/download');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer TOK', 'Dropbox-API-Arg': '{"path":"/hesba-data.json"}' });
+
+    fetchMock.mockResolvedValueOnce(json(409, { error_summary: 'path/not_found/..' }));
+    expect(await store.read()).toBeNull();
+  });
+
+  it('writes with overwrite mode; an auth failure surfaces as 401', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    await store.write(SNAP);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://content.dropboxapi.com/2/files/upload');
+    expect(JSON.parse((init.headers as Record<string, string>)['Dropbox-API-Arg'])).toEqual({ path: '/hesba-data.json', mode: 'overwrite', mute: true });
+    expect(init.body).toBe(JSON.stringify(SNAP));
+
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
+    await expect(store.write(SNAP)).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('OneDrive store', () => {
+  const store = createOneDriveStore(async () => 'TOK');
+  const ITEM = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/hesba-data.json';
+
+  it('reads through the pre-signed download URL; 404 means nothing saved yet', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { '@microsoft.graph.downloadUrl': 'https://dl.example/f' }))
+      .mockResolvedValueOnce(json(200, SNAP));
+    expect(await store.read()).toEqual(SNAP);
+    expect(fetchMock.mock.calls[0][0]).toBe(ITEM);
+    expect(fetchMock.mock.calls[1]).toEqual(['https://dl.example/f']);
+
+    fetchMock.mockResolvedValueOnce(json(404, { error: { code: 'itemNotFound' } }));
+    expect(await store.read()).toBeNull();
+  });
+
+  it('writes with a PUT to the app folder', async () => {
+    fetchMock.mockResolvedValueOnce(json(201, {}));
+    await store.write(SNAP);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${ITEM}:/content`);
+    expect(init.method).toBe('PUT');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer TOK' });
+  });
+});
+
+describe('active provider', () => {
+  it('a device that used Google before multi-cloud keeps syncing with Google', async () => {
+    vi.resetModules();
+    const { setSetting } = await import('../../src/data/repo');
+    const { db } = await import('../../src/data/db');
+    await db.delete(); await db.open();
+    await setSetting('googleSignedIn', true);
+    const { loadActiveProvider } = await import('../../src/data/cloud');
+    expect(await loadActiveProvider()).toBe('google');
   });
 });
 
@@ -8221,6 +9142,24 @@ test('backup export then import into a fresh browser context restores the data (
   });
   expect(snap).toEqual({ groups: ['رحلة النسخ'], members: 1, expenses: [12500] });
   await ctx2.close();
+});
+
+test('settings lists the three cloud services, each with a step-by-step guide', async ({ page }) => {
+  await page.goto('./#/settings');
+  for (const name of ['Google Drive', 'Dropbox', 'OneDrive']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+
+  await page.getByTestId('cloud-dropbox').click();
+  const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });
+  await expect(sheet.getByRole('listitem')).toHaveCount(4 + 3); // 4 steps + 2 notes + "other devices"
+  await expect(sheet).toContainText('Allow');
+  await expect(sheet).toContainText('Apps/Hesba');
+  // Not enabled in this build (no app key): the button is there but disabled, with a note.
+  await expect(sheet.getByRole('button', { name: 'ربط Dropbox' })).toBeDisabled();
+  await expect(sheet.getByRole('note')).toContainText('لم تُفعّل بعد');
+  await sheet.getByRole('button', { name: 'إغلاق' }).click();
+
+  await page.getByTestId('cloud-google').click();
+  await expect(page.getByRole('dialog', { name: 'ربط Google Drive' })).toContainText('خيارات متقدمة');
 });
 
 

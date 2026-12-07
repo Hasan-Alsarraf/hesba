@@ -50,3 +50,21 @@ test('backup export then import into a fresh browser context restores the data (
   expect(snap).toEqual({ groups: ['رحلة النسخ'], members: 1, expenses: [12500] });
   await ctx2.close();
 });
+
+test('settings lists the three cloud services, each with a step-by-step guide', async ({ page }) => {
+  await page.goto('./#/settings');
+  for (const name of ['Google Drive', 'Dropbox', 'OneDrive']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+
+  await page.getByTestId('cloud-dropbox').click();
+  const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });
+  await expect(sheet.getByRole('listitem')).toHaveCount(4 + 3); // 4 steps + 2 notes + "other devices"
+  await expect(sheet).toContainText('Allow');
+  await expect(sheet).toContainText('Apps/Hesba');
+  // Not enabled in this build (no app key): the button is there but disabled, with a note.
+  await expect(sheet.getByRole('button', { name: 'ربط Dropbox' })).toBeDisabled();
+  await expect(sheet.getByRole('note')).toContainText('لم تُفعّل بعد');
+  await sheet.getByRole('button', { name: 'إغلاق' }).click();
+
+  await page.getByTestId('cloud-google').click();
+  await expect(page.getByRole('dialog', { name: 'ربط Google Drive' })).toContainText('خيارات متقدمة');
+});

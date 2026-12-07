@@ -100,12 +100,13 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Google Drive sync:** sign in with Google once on each device. Hesba keeps one file in a private hidden folder in your Drive; it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive**, **Dropbox** or **OneDrive**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox and OneDrive); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
-- Google ends the session about every hour. When the sync icon in the top bar turns red, **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
-- If you clear browser data or switch devices, sign in with the same account and your data returns from Drive.
+- When the session ends (Google about every hour, OneDrive sometimes after a day) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
+- If you clear browser data or switch devices, connect the same service with the same account and your data returns.
+- To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
 - **Export full backup** saves all your data to a JSON file.
@@ -121,8 +122,8 @@ Go to **Settings**, then **PIN lock**.
 - The PIN is stored hashed on the device, not as text. It is a **screen lock, not encryption of the data**.
 
 **Forgot your PIN?** Tap "Forgot PIN" on the lock screen:
-- If Google sync is on for this device: sign in with Google again and the PIN is cleared. Your data stays as it is.
-- If it is not: the only way to reset is to **delete all data on this device**. A clear warning is shown and you must type a confirmation word. Only do this if you have a backup or your data is in Drive.
+- If cloud sync is on for this device: sign in to your service again and the PIN is cleared. Your data stays as it is.
+- If it is not: the only way to reset is to **delete all data on this device**. A clear warning is shown and you must type a confirmation word. Only do this if you have a backup or your data is in your cloud account.
 
 ## Frequently asked questions
 
@@ -130,7 +131,7 @@ Go to **Settings**, then **PIN lock**.
 Yes. Recording expenses and all calculations work offline. Only sync waits for a connection.
 
 ### Can anyone see my data?
-No. It lives on your device and in a private folder in your own Drive. Hesba has no server, and no tracking or analytics.
+No. It lives on your device and in a private folder in your own cloud account. Hesba has no server, and no tracking or analytics. The **privacy policy** is linked at the bottom of the Settings page.
 
 ### One fils looks off. Is that a bug?
 No. The extra fils is rotated between participants and the shares always add up to the exact amount. See "How the extra fils are shared".
@@ -148,4 +149,4 @@ That is not possible after the first expense. Create a new group with the curren
 Deleting is only allowed for someone with no expenses or transfers. Use **Leave** instead.
 
 ### I changed device or lost my data
-Sign in with the same Google account in **Settings** and your data returns. Or import the backup you exported.
+Connect the same cloud service with the same account in **Settings** and your data returns. Or import the backup you exported.

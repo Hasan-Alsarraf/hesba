@@ -42,6 +42,11 @@ export function SettingsPage() {
           <PinSection />
         </StaggerItem>
       </StaggerList>
+      <p className="mt-6 text-center text-sm">
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener" className="text-muted underline underline-offset-4 hover:text-ink">
+          {t('settings.privacy')}
+        </a>
+      </p>
     </>
   );
 }

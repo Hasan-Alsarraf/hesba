@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isGoogleConfigured, preloadGoogle, signIn, signedIn$ } from '../../data/googleAuth';
+import { activeProvider$, providerById } from '../../data/cloud';
 import { syncNow, syncState$ } from '../../data/syncService';
 import type { SyncState } from '../../data/sync';
 import { useSubscribable } from '../useSubscribable';
@@ -19,28 +19,28 @@ const BADGE = 'grid size-10 place-items-center rounded-full border border-line b
 
 /**
  * Small cloud icon in the top bar showing the sync state. Hidden when sync is not in use.
- * When the Google session has ended (about hourly) it becomes a button: the tap is the user
- * gesture Google's sign-in popup needs, and sync resumes right after.
+ * When the cloud session has ended it becomes a button: the tap is the user gesture a sign-in
+ * popup needs (Google), or starts the sign-in redirect (Dropbox, OneDrive); sync resumes right after.
  */
 export function SyncBadge() {
   const { t } = useTranslation();
   const toast = useToast();
   const state = useSubscribable(syncState$);
-  const signedIn = useSubscribable(signedIn$);
+  const provider = providerById(useSubscribable(activeProvider$));
   const [busy, setBusy] = useState(false);
   const needsLogin = state === 'needsLogin';
-  // Load Google's script early so the tap opens the popup without awaiting anything first.
-  useEffect(() => { if (needsLogin) preloadGoogle(); }, [needsLogin]);
-  if (!isGoogleConfigured() || !signedIn) return null;
+  // Load the popup script (Google) early so the tap opens it without awaiting anything first.
+  useEffect(() => { if (needsLogin) provider?.preload(); }, [needsLogin, provider]);
+  if (!provider?.configured()) return null;
   const icon = <CloudIcon state={state} />;
 
   if (needsLogin) {
-    const label = t('settings.sync.badge.tapToSignIn');
+    const label = t('settings.sync.badge.tapToSignIn', { service: provider.name });
     const reconnect = async () => {
       if (busy) return;
       setBusy(true);
       try {
-        await signIn();
+        await provider.signIn('connect'); // Dropbox/OneDrive leave the page and come back signed in
         void syncNow();
       } catch {
         toast.show({ message: t('settings.sync.signInFailed') });

@@ -7,13 +7,15 @@ import { listExpenses, listGroups, listMembers, listSettlements, repo } from './
 import { startSync } from './data/syncService'
 import { requestPersistentStorage } from './data/persist'
 import { loadSettings } from './ui/settings/settingsStore'
+import { clearPin } from './ui/lock/lockStore'
 
 loadSettings().catch((err: unknown) => {
   // IndexedDB unavailable: keep the boot/default settings (already applied) and carry on.
   console.error('Failed to load settings', err)
 })
 
-startSync()
+// A "forgot PIN" sign-in with Dropbox/OneDrive comes back here: proving the account removes the PIN.
+startSync((r) => { if (r.ok && r.purpose === 'pinReset') void clearPin() })
 
 // Ask the browser not to evict our local data on its own (best effort, silent).
 void requestPersistentStorage()
