@@ -3688,7 +3688,7 @@ export const ghostButtonClass =
 ## app/src/ui/components/icons.tsx
 
 ```tsx
-import { useId, type SVGProps } from 'react';
+import type { SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -3737,26 +3737,18 @@ export const ReportIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** The Hesba mark (split circle on the sunset tile), drawn as SVG so it stays crisp at any size. */
+/** The Hesba app icon (same image as the installed app icon). */
 export function LogoMark({ size = 30 }: { size?: number }) {
-  const id = useId();
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff5e7a" />
-          <stop offset="1" stopColor="#ffb066" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="14" fill={`url(#${id})`} />
-      <g fill="#fff">
-        <path d="M30.5 11.6A20.5 20.5 0 0 0 11.6 30.5h18.9z" opacity=".82" />
-        <path d="M33.5 11.6v18.9h18.9A20.5 20.5 0 0 0 33.5 11.6z" />
-        <path d="M11.6 33.5a20.5 20.5 0 0 0 18.9 18.9V33.5z" opacity=".86" />
-        <path d="M33.5 52.4a20.5 20.5 0 0 0 18.9-18.9H33.5z" opacity=".93" />
-      </g>
-      <circle cx="32" cy="32" r="4.6" fill="#ff5e7a" />
-    </svg>
+    <img
+      src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className="select-none"
+    />
   );
 }
 
