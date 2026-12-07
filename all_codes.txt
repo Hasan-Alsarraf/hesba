@@ -1297,9 +1297,13 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
         // On an edit, people already on the stored expense stay allowed even if deleted since (e.g. a
         // synced delete): dropping them would silently re-split an earlier expense. Newly added
         // people must be live members.
-        const kept = new Set(prev && prev.groupId === input.groupId ? [prev.payerId, ...prev.participantIds] : []);
-        const ids = new Set(members.filter((m) => !m.deleted || kept.has(m.id)).map((m) => m.id));
-        if (!ids.has(input.payerId) || !input.participantIds.every((p) => ids.has(p))) {
+        const same = prev && prev.groupId === input.groupId ? prev : undefined;
+        const keptParts = new Set(same?.participantIds ?? []);
+        const live = new Set(members.filter((m) => !m.deleted).map((m) => m.id));
+        const known = new Set(members.map((m) => m.id));
+        const payerOk = known.has(input.payerId) && (live.has(input.payerId) || same?.payerId === input.payerId);
+        const partsOk = input.participantIds.every((p) => known.has(p) && (live.has(p) || keptParts.has(p)));
+        if (!payerOk || !partsOk) {
           throw new RepoError('INVALID_EXPENSE', 'payer/participants must be members of the group');
         }
         if (prev) {
@@ -3982,9 +3986,9 @@ function ExpenseFields({ group, members, allExpenses, expense, onSave, onDelete 
   const [partsShake, shakeParts] = useShake<HTMLDivElement>();
 
   const label = (m: Member) => (m.deleted ? t('members.deletedName', { name: m.name }) : m.name);
-  // Deleted members already on the stored expense (payer or participant): kept, never newly offered.
-  const kept = new Set(expense ? [expense.payerId, ...expense.participantIds] : []);
-  const pickable = members.filter((m) => !m.deleted || kept.has(m.id));
+  // Deleted members already on the stored expense in the same role: kept, never newly offered.
+  const keptParts = new Set(expense ? expense.participantIds : []);
+  const pickable = members.filter((m) => !m.deleted || keptParts.has(m.id));
   const keptDeleted = (ids: Iterable<Id>) => [...ids].filter((id) => members.some((m) => m.deleted && m.id === id));
 
   const payerOptions = activeMembers(members, now);
@@ -6123,8 +6127,14 @@ function TransferFields({ group, members, finance, onClose, onPending }: Omit<Pr
   const parties = transferParties(members, finance, t);
   const shown = new Set(parties.map((p) => p.id));
   const first = finance.transfers.find((tr) => shown.has(tr.fromId) && shown.has(tr.toId));
-  const [fromId, setFromId] = useState<Id>(first?.fromId ?? parties[0]?.id ?? '');
-  const [toId, setToId] = useState<Id>(first?.toId ?? parties[1]?.id ?? parties[0]?.id ?? '');
+  const [pickedFrom, setFromId] = useState<Id>(first?.fromId ?? parties[0]?.id ?? '');
+  const [pickedTo, setToId] = useState<Id>(first?.toId ?? parties[1]?.id ?? parties[0]?.id ?? '');
+  // Options can change under an open dialog (a sync removing a party): a selection that is no
+  // longer an option falls back to the first suggestion, else the first option.
+  const fromReset = !shown.has(pickedFrom);
+  const fromId = fromReset ? first?.fromId ?? parties[0]?.id ?? '' : pickedFrom;
+  const toValid = shown.has(pickedTo) && !(fromReset && pickedTo === fromId);
+  const toId = toValid ? pickedTo : first?.toId ?? parties.find((p) => p.id !== fromId)?.id ?? parties[0]?.id ?? '';
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -7399,6 +7409,26 @@ describe('expenses', () => {
     await expect(repo.saveExpense({ ...exp(g.id, c.id, [a.id]), id: e.id })).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
     await expect(repo.saveExpense(exp(g.id, a.id, [a.id, b.id]))).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
     await expect(repo.saveExpense(exp(g.id, b.id, [a.id]))).rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+  });
+});
+
+describe('expenses: per-role deleted checks', () => {
+  it('a deleted payer-only member cannot be newly a participant, and a deleted participant-only cannot be newly payer', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const p = await repo.addMember(g.id, { name: 'P' }, 'now');
+    const q = await repo.addMember(g.id, { name: 'Q' }, 'now');
+    const e = await repo.saveExpense(exp(g.id, p.id, [a.id, q.id]));
+    await db.members.update(p.id, { deleted: true });
+    await db.members.update(q.id, { deleted: true });
+    // Unchanged roles still pass.
+    await expect(repo.saveExpense({ ...exp(g.id, p.id, [a.id, q.id]), id: e.id })).resolves.toBeTruthy();
+    // Payer-only P newly a participant: refused.
+    await expect(repo.saveExpense({ ...exp(g.id, p.id, [a.id, q.id, p.id]), id: e.id }))
+      .rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
+    // Participant-only Q newly the payer: refused.
+    await expect(repo.saveExpense({ ...exp(g.id, q.id, [a.id, q.id]), id: e.id }))
+      .rejects.toMatchObject({ code: 'INVALID_EXPENSE' });
   });
 });
 
@@ -9016,6 +9046,77 @@ describe('forgot PIN without Google: the one sanctioned wipe', () => {
     await initLock();
     expect(lockStatus$.get()).toBe('unlocked');
   });
+});
+
+
+================================================================================
+app/tests/ui/recordTransfer.test.tsx
+================================================================================
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { repo } from '../../src/data/repo';
+import '../../src/i18n';
+import type { Group, Member } from '../../src/core/types';
+import { ToastProvider } from '../../src/ui/components/Toast';
+import { deriveFinance } from '../../src/ui/balances/finance';
+import { RecordTransferDialog } from '../../src/ui/settle/RecordTransferDialog';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const group = { id: 'g', name: 'G', icon: '', color: '', currency: 'USD', createdAt: 0, updatedAt: 0, rev: 1, deleted: false } as Group;
+const mk = (id: string, joinOrder: number): Member =>
+  ({ id, groupId: 'g', name: id, joinOrder, joinedAt: 0, updatedAt: 0, rev: 1, deleted: false });
+
+function show(members: Member[]) {
+  act(() => root.render(
+    <ToastProvider>
+      <RecordTransferDialog open onClose={() => {}} group={group} members={members} finance={deriveFinance(members, [], [])} />
+    </ToastProvider>,
+  ));
+}
+const sel = (id: string) => document.getElementById(id) as HTMLSelectElement;
+
+it('resets a selection whose party disappeared while the dialog is open', () => {
+  const [a, b, c] = [mk('A', 0), mk('B', 1), mk('C', 2)];
+  show([a, b, c]);
+  expect(sel('transfer-from').value).toBe('A');
+  expect(sel('transfer-to').value).toBe('B');
+  // A sync removes the currently selected "from" party.
+  show([b, c]);
+  const opts = [...sel('transfer-from').options].map((o) => o.value);
+  expect(opts).toEqual(['B', 'C']);
+  expect(opts).toContain(sel('transfer-from').value);
+  expect(opts).toContain(sel('transfer-to').value);
+  // What is saved is a visible option, never the stale id.
+  const add = vi.spyOn(repo, 'addSettlement').mockResolvedValue({} as never);
+  const amount = document.getElementById('transfer-amount') as HTMLInputElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount, '5');
+    amount.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const form = document.getElementById('record-transfer-form') as HTMLFormElement;
+  act(() => { form.requestSubmit(); });
+  // No balances, so the excess warning shows first; confirm.
+  act(() => { form.requestSubmit(); });
+  expect(add).toHaveBeenCalledTimes(1);
+  const arg = add.mock.calls[0][0];
+  expect(['B', 'C']).toContain(arg.fromId);
+  expect(['B', 'C']).toContain(arg.toId);
+  expect(arg.fromId).not.toBe(arg.toId);
 });
 
 
