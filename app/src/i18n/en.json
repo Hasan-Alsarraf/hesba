@@ -183,7 +183,8 @@
               "The window closes, you are back in Hesba, and it shows “Synced” ✓ with a green cloud at the top."
             ],
             "notes": [
-              "Data is kept in the file hesba-data.json inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
+              "Each trip is kept in its own file named after the trip and the day it was created (e.g. “Trip - 2026-12-08.json”) inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
+              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, use “Deleted trips” in Settings, not a backup file.",
               "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
               "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
             ]
@@ -198,12 +199,21 @@
               "You come back to Hesba automatically and see “Dropbox connected”."
             ],
             "notes": [
-              "Data is kept in the file hesba-data.json inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
+              "Each trip is kept in its own file named after the trip and the day it was created (e.g. “Trip - 2026-12-08.json”) inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
+              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, use “Deleted trips” in Settings, not a backup file.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
           }
         }
       }
+    },
+    "deleted": {
+      "title": "Deleted trips",
+      "body": "A deleted trip is not lost: restore it here with its members and expenses, and it comes back on all your devices.",
+      "empty": "No deleted trips.",
+      "when": "Deleted on {{date}}",
+      "restore": "Restore",
+      "restored": "Trip “{{name}}” restored"
     },
     "privacy": "Privacy policy",
     "app": {
@@ -237,7 +247,7 @@
     "unarchive": "Unarchive",
     "archiveHint": "The group stays saved and moves to the Archived section.",
     "delete": "Delete group",
-    "deleteConfirmText": "“{{name}}” and all its members, expenses and transfers will be deleted from this device and synced devices. This cannot be undone.",
+    "deleteConfirmText": "“{{name}}” and all its members, expenses and transfers will be deleted from this device and synced devices. You can bring it back later from Settings → Deleted trips.",
     "deleteConfirm": "Yes, delete the group"
   },
   "groups": {

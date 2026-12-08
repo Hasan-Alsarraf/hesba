@@ -88,6 +88,36 @@ describe('deleteGroup', () => {
   });
 });
 
+describe('restoreGroup', () => {
+  it('brings back the group and what was deleted with it, but not what was deleted on its own earlier', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const kept = await repo.saveExpense(exp(g.id, a.id, [a.id, b.id]));
+    const old = await repo.saveExpense(exp(g.id, b.id, [a.id, b.id]));
+    await repo.deleteExpense(old.id);
+    // The single expense was deleted two minutes before the trip.
+    const o = (await db.expenses.get(old.id))!;
+    await db.expenses.put({ ...o, updatedAt: o.updatedAt - 120_000 });
+    await repo.deleteGroup(g.id);
+    const deleted = (await getGroup(g.id))!;
+
+    await repo.restoreGroup(g.id);
+
+    const back = (await getGroup(g.id))!;
+    expect(back.deleted).toBe(false);
+    expect(back.rev).toBeGreaterThan(deleted.rev); // newer than the delete, so it wins on other devices
+    expect((await listMembers(g.id)).map((m) => m.id)).toEqual([a.id, b.id]);
+    expect((await listExpenses(g.id)).map((e) => e.id)).toEqual([kept.id]);
+  });
+
+  it('does nothing to a trip that is not deleted', async () => {
+    const g = await repo.createGroup(G);
+    await repo.restoreGroup(g.id);
+    expect((await getGroup(g.id))!.rev).toBe(1);
+  });
+});
+
 describe('members', () => {
   it('assigns joinOrder and normalizes phone', async () => {
     const g = await repo.createGroup(G);

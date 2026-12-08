@@ -51,13 +51,13 @@ test('backup export then import into a fresh browser context restores the data (
   await ctx2.close();
 });
 
-test('settings lists the three cloud services, each with a step-by-step guide', async ({ page }) => {
+test('settings lists the cloud services, each with a step-by-step guide', async ({ page }) => {
   await page.goto('./#/settings');
   for (const name of ['Google Drive', 'Dropbox']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
 
   await page.getByTestId('cloud-dropbox').click();
   const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });
-  await expect(sheet.getByRole('listitem')).toHaveCount(5 + 3); // 5 steps + 2 notes + "other devices"
+  await expect(sheet.getByRole('listitem')).toHaveCount(5 + 4); // 5 steps + 3 notes + "other devices"
   await expect(sheet).toContainText('Allow');
   await expect(sheet).toContainText('Apps/Hesba');
   // Not enabled in this build (no app key): the button is there but disabled, with a note.

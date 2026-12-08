@@ -45,7 +45,7 @@
    - **App folder** (مهم: يجعل البرنامج لا يرى إلا مجلده)
    - الاسم: `Hesba` (إن كان مأخوذاً اختر مثل `Hesba-Trips`، ويصبح مجلد المستخدم `Apps/Hesba-Trips`).
    - Create app.
-3. تبويب **Permissions** ← فعّل `files.content.read` و`files.content.write` ← **Submit** أسفل الصفحة.
+3. تبويب **Permissions** ← فعّل `files.metadata.read` و`files.content.read` و`files.content.write` ← **Submit** أسفل الصفحة.
 4. تبويب **Settings**:
    - **OAuth 2 ← Redirect URIs** ← أضف `https://hasan-alsarraf.github.io/hesba/` ← Add.
    - **Allow public clients (Implicit Grant & PKCE)**: اتركه **Allow**.
@@ -71,4 +71,4 @@ gh workflow run deploy.yml --repo Hasan-Alsarraf/hesba
 1. افتح البرنامج ← الإعدادات ← اختر الخدمة ← اقرأ الخطوات ← اضغط زر الربط.
 2. بعد الرجوع يجب أن تظهر «تم ربط …» ثم «متزامن».
 3. أضف مصروفاً، وانتظر ثوانٍ، ثم افتح البرنامج على جهاز آخر واربط نفس الخدمة بنفس الحساب: يظهر المصروف.
-4. في Dropbox ستجد الملف `hesba-data.json` داخل `Apps/Hesba`.
+4. في Dropbox ستجد داخل `Apps/Hesba` ملفاً لكل رحلة باسمها وتاريخ إنشائها، مثل `سفر - 2026-12-08.json`، والرحلات المحذوفة في `hesba-deleted.json`.

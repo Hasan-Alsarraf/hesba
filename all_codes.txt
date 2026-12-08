@@ -858,59 +858,106 @@ export function waLink(phone: string | undefined, text: string): string {
 ================================================================================
 app/src/data/cloud/dropbox.ts
 ================================================================================
-import type { Snapshot } from '../../core/merge';
-import { RemoteError, type RemoteStore } from '../sync';
+import { RemoteError } from '../sync';
 import { createRedirectAuth } from './redirectAuth';
-
-export const DATA_FILE = 'hesba-data.json';
+import { createTripFilesStore, type FileRef, type FileStore } from './tripFiles';
 
 /**
  * Dropbox, "App folder" access: the app only ever sees Dropbox/Apps/<app name>/, where it keeps
- * one file. Scopes: files.content.read + files.content.write. token_access_type=offline gives a
- * long-lived refresh token, so the user signs in once per device.
+ * one file per trip. Scopes: files.metadata.read (list the folder) + files.content.read/write.
+ * token_access_type=offline gives a long-lived refresh token, so the user signs in once per device.
+ * Tokens from before per-trip files lack files.metadata.read: Dropbox answers 401 missing_scope,
+ * sync reports "sign in again", and the next sign-in asks for the new scope.
  */
 export const dropboxAuth = createRedirectAuth({
   id: 'dropbox',
   clientId: () => import.meta.env.VITE_DROPBOX_CLIENT_ID ?? '',
   authorizeUrl: 'https://www.dropbox.com/oauth2/authorize',
   tokenUrl: 'https://api.dropboxapi.com/oauth2/token',
-  scope: 'files.content.read files.content.write',
+  scope: 'files.metadata.read files.content.read files.content.write',
   authorizeParams: { token_access_type: 'offline' },
 });
 
 const CONTENT = 'https://content.dropboxapi.com/2/files';
+const RPC = 'https://api.dropboxapi.com/2/files';
 
-export function createDropboxStore(getToken: () => Promise<string>): RemoteStore {
-  async function call(url: string, arg: object, body?: BodyInit): Promise<Response> {
-    const res = await fetch(url, {
+/** Dropbox-API-Arg is an HTTP header, so it must be ASCII: escape everything else as \uXXXX (still valid JSON). */
+export function dropboxArg(arg: object): string {
+  return JSON.stringify(arg).replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+interface Entry { '.tag': string; id: string; name: string; rev?: string }
+const toRef = (e: Entry): FileRef => ({ id: e.id, name: e.name, ...(e.rev ? { version: e.rev } : {}) });
+
+async function fail(res: Response): Promise<never> {
+  const err = (await res.json().catch(() => ({}))) as { error_summary?: string };
+  throw new RemoteError(res.status, err.error_summary);
+}
+
+export function createDropboxFiles(getToken: () => Promise<string>): FileStore {
+  async function rpc<T>(path: string, body: object): Promise<T> {
+    const res = await fetch(`${RPC}/${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await getToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return fail(res);
+    return (await res.json()) as T;
+  }
+
+  async function content(path: string, arg: object, body?: string): Promise<Response> {
+    return fetch(`${CONTENT}/${path}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${await getToken()}`,
-        'Dropbox-API-Arg': JSON.stringify(arg),
+        'Dropbox-API-Arg': dropboxArg(arg),
         ...(body !== undefined ? { 'Content-Type': 'application/octet-stream' } : {}),
       },
       body,
     });
-    return res;
+  }
+
+  async function upload(arg: object, text: string): Promise<FileRef> {
+    const res = await content('upload', { ...arg, mute: true }, text);
+    if (!res.ok) return fail(res);
+    return toRef((await res.json()) as Entry);
   }
 
   return {
-    async read() {
-      const res = await call(`${CONTENT}/download`, { path: `/${DATA_FILE}` });
+    async list() {
+      const out: FileRef[] = [];
+      let page = await rpc<{ entries: Entry[]; cursor: string; has_more: boolean }>('list_folder', { path: '' });
+      for (;;) {
+        for (const e of page.entries) if (e['.tag'] === 'file' && e.name.toLowerCase().endsWith('.json')) out.push(toRef(e));
+        if (!page.has_more) return out;
+        page = await rpc('list_folder/continue', { cursor: page.cursor });
+      }
+    },
+    async read(f) {
+      const res = await content('download', { path: f.id });
       if (res.status === 409) {
-        // 409 carries a typed error; "path/not_found" just means nothing was saved yet.
+        // 409 carries a typed error; "path/not_found" means the file went away meanwhile.
         const err = (await res.json().catch(() => ({}))) as { error_summary?: string };
         if (err.error_summary?.startsWith('path/not_found')) return null;
         throw new RemoteError(409, err.error_summary);
       }
       if (!res.ok) throw new RemoteError(res.status);
-      return (await res.json()) as Snapshot;
+      return res.json().catch(() => null);
     },
-    async write(s) {
-      const res = await call(`${CONTENT}/upload`, { path: `/${DATA_FILE}`, mode: 'overwrite', mute: true }, JSON.stringify(s));
-      if (!res.ok) throw new RemoteError(res.status);
+    create: (name, text) => upload({ path: `/${name}`, mode: 'add', autorename: true }, text),
+    update: (f, text) => upload({ path: f.id, mode: 'overwrite' }, text),
+    async rename(f, name) {
+      const r = await rpc<{ metadata: Entry }>('move_v2', { from_path: f.id, to_path: `/${name}`, autorename: false });
+      return toRef(r.metadata);
+    },
+    async remove(f) {
+      await rpc('delete_v2', { path: f.id });
     },
   };
+}
+
+export function createDropboxStore(getToken: () => Promise<string>) {
+  return createTripFilesStore(createDropboxFiles(getToken));
 }
 
 /** Best-effort revoke of the current token on sign-out. */
@@ -1226,6 +1273,153 @@ export async function finishRedirect(auths: RedirectAuth[], loc: Location = loca
 
 
 ================================================================================
+app/src/data/cloud/tripFiles.ts
+================================================================================
+import { mergeSnapshots, type Snapshot } from '../../core/merge';
+import type { Base, Group } from '../../core/types';
+import { isValidSnapshot, RemoteError, type RemoteStore } from '../sync';
+
+/** A file in the app's cloud folder. `version` changes whenever the content does (Drive version, Dropbox rev). */
+export interface FileRef { id: string; name: string; version?: string }
+
+/** The few file operations a cloud service must offer; everything about trips lives above it. */
+export interface FileStore {
+  /** The app's .json files (only those it may see). */
+  list(): Promise<FileRef[]>;
+  /** Parsed JSON, or null when the file is gone. */
+  read(f: FileRef): Promise<unknown>;
+  create(name: string, text: string): Promise<FileRef>;
+  update(f: FileRef, text: string): Promise<FileRef>;
+  /** Resolves with the renamed file; rejects if the name is taken (the caller keeps the old name). */
+  rename(f: FileRef, name: string): Promise<FileRef>;
+  remove(f: FileRef): Promise<void>;
+}
+
+/** The single all-in-one file of earlier versions: read once, then replaced by the per-trip files. */
+export const LEGACY_FILE = 'hesba-data.json';
+/** Deleted trips (and their records) stay here so other devices learn they were deleted. */
+export const DELETED_FILE = 'hesba-deleted.json';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const dateOf = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+/** "<trip name> - <creation date>.json", with characters no cloud or OS accepts in names removed. */
+export function tripFileName(g: Pick<Group, 'name' | 'createdAt'>): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = g.name.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 60).trim();
+  return `${clean || 'Hesba'} - ${dateOf(g.createdAt)}.json`;
+}
+
+interface Part { key: string; name: string; snapshot: Snapshot }
+
+const latest = (rs: Base[]) => rs.reduce((m, r) => Math.max(m, r.updatedAt), 0);
+
+/** Splits one snapshot into a file per live trip, plus one file for deleted trips and stray records. */
+export function splitByTrip(s: Snapshot): Part[] {
+  const live = s.groups.filter((g) => !g.deleted).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+  const liveIds = new Set(live.map((g) => g.id));
+  const pick = (groupIds: Set<string> | null) => {
+    const inGroup = (r: { groupId: string }) => (groupIds ? groupIds.has(r.groupId) : !liveIds.has(r.groupId));
+    const groups = groupIds ? s.groups.filter((g) => groupIds.has(g.id)) : s.groups.filter((g) => g.deleted);
+    const members = s.members.filter(inGroup);
+    const expenses = s.expenses.filter(inGroup);
+    const settlements = s.settlements.filter(inGroup);
+    // exportedAt from the data itself, so an unchanged trip gives the same text and is not uploaded again.
+    const exportedAt = latest([...groups, ...members, ...expenses, ...settlements]);
+    return { schema: 1 as const, groups, members, expenses, settlements, exportedAt };
+  };
+
+  const used = new Set([LEGACY_FILE, DELETED_FILE]);
+  const parts: Part[] = live.map((g) => {
+    let name = tripFileName(g);
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = tripFileName(g).replace(/\.json$/, ` (${i}).json`);
+    used.add(name.toLowerCase());
+    return { key: g.id, name, snapshot: pick(new Set([g.id])) };
+  });
+  const rest = pick(null);
+  if (rest.groups.length + rest.members.length + rest.expenses.length + rest.settlements.length > 0) {
+    parts.push({ key: DELETED_FILE, name: DELETED_FILE, snapshot: rest });
+  }
+  return parts;
+}
+
+interface Known { ref: FileRef; snapshot: Snapshot; text: string }
+
+/** The file was removed by hand since we last looked (Drive 404, Dropbox 409 path/not_found). */
+const isGone = (e: unknown) => e instanceof RemoteError && (e.status === 404 || (e.status === 409 && /not_found/.test(e.message)));
+
+/**
+ * A RemoteStore that keeps one readable file per trip, named after the trip and the day it was
+ * created (e.g. "سفر - 2026-12-08.json"), each a complete backup that "Import backup" accepts.
+ * Files are matched to trips by their content (the trip id inside), never by name, so renaming a
+ * trip renames its file and a renamed file is still found.
+ */
+export function createTripFilesStore(fs: FileStore): RemoteStore {
+  /** What the cloud folder held at the last read/write, by file id. null = unknown (read first). */
+  let known: Map<string, Known> | null = null;
+
+  async function read(): Promise<Snapshot | null> {
+    const refs = await fs.list();
+    const next = new Map<string, Known>();
+    await Promise.all(refs.map(async (ref) => {
+      const prev = known?.get(ref.id);
+      if (prev && ref.version !== undefined && prev.ref.version === ref.version) {
+        next.set(ref.id, { ...prev, ref });
+        return;
+      }
+      const data = await fs.read(ref);
+      if (isValidSnapshot(data)) next.set(ref.id, { ref, snapshot: data, text: JSON.stringify(data) });
+      // Anything else in the folder is not ours: leave it alone.
+    }));
+    known = next;
+    const all = [...next.values()].map((k) => k.snapshot);
+    return all.length ? all.reduce(mergeSnapshots) : null;
+  }
+
+  async function write(s: Snapshot): Promise<void> {
+    if (!known) await read();
+    const files = [...known!.values()];
+    // Which existing file holds each trip: one that holds exactly that trip (oldest first wins).
+    const byKey = new Map<string, Known>();
+    for (const k of files) {
+      const key = k.ref.name === DELETED_FILE ? DELETED_FILE
+        : k.ref.name !== LEGACY_FILE && k.snapshot.groups.length === 1 ? k.snapshot.groups[0]!.id : null;
+      if (key && !byKey.has(key)) byKey.set(key, k);
+    }
+
+    const kept = new Set<string>();
+    const next = new Map<string, Known>();
+    for (const part of splitByTrip(s)) {
+      const text = JSON.stringify(part.snapshot);
+      const cur = byKey.get(part.key);
+      let ref: FileRef;
+      if (!cur) {
+        ref = await fs.create(part.name, text);
+      } else {
+        ref = cur.ref;
+        if (ref.name !== part.name) ref = await fs.rename(ref, part.name).catch(() => ref);
+        if (cur.text !== text) {
+          const r = ref;
+          ref = await fs.update(r, text).catch((e: unknown) => (isGone(e) ? fs.create(part.name, text) : Promise.reject(e)));
+        }
+        kept.add(cur.ref.id);
+      }
+      next.set(ref.id, { ref, snapshot: part.snapshot, text });
+    }
+    // Only after every trip is safely written: drop files that no longer hold a live trip
+    // (the old all-in-one file, files of deleted trips, duplicates).
+    for (const k of files) if (!kept.has(k.ref.id)) await fs.remove(k.ref);
+    known = next;
+  }
+
+  return { read, write, reset() { known = null; } };
+}
+
+
+================================================================================
 app/src/data/db.ts
 ================================================================================
 import Dexie, { type Table } from 'dexie';
@@ -1266,88 +1460,84 @@ export const changeBus = new EventTarget();
 ================================================================================
 app/src/data/drive.ts
 ================================================================================
-import type { Snapshot } from '../core/merge';
+import { createTripFilesStore, type FileRef, type FileStore } from './cloud/tripFiles';
 import { RemoteError, type RemoteStore } from './sync';
 
-export const DRIVE_FILE_NAME = 'hesba-data.json';
 export const DRIVE_FOLDER_NAME = 'Hesba';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const FIELDS = 'id,name,version';
+
+interface DriveFile { id: string; name: string; version?: string }
+const toRef = (f: DriveFile): FileRef => ({ id: f.id, name: f.name, version: f.version });
 
 /**
- * Google Drive store with the drive.file scope: one visible file, My Drive/Hesba/hesba-data.json,
- * that the user can see, download and import as a backup. drive.file only lets the app see files
- * it created itself, so the search below never touches the user's other files.
- * Errors surface as RemoteError(status).
+ * Google Drive with the drive.file scope: the app sees only files it created itself, kept in a
+ * visible folder My Drive/Hesba. Errors surface as RemoteError(status).
  */
-export function createDriveStore(_clientId: string, getToken: () => Promise<string>): RemoteStore {
-  let fileId: string | null = null;
-
+export function createDriveFiles(getToken: () => Promise<string>): FileStore {
   async function call(url: string, init: RequestInit = {}): Promise<Response> {
     const token = await getToken();
     const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
     if (!res.ok && res.status !== 404) throw new RemoteError(res.status);
     return res;
   }
+  const json = async <T>(res: Response): Promise<T> => {
+    if (!res.ok) throw new RemoteError(res.status);
+    return (await res.json()) as T;
+  };
+  const sendJson = (method: string, body: unknown): RequestInit =>
+    ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-  /** Oldest non-trashed match of `q` among the files this app created, or null. */
-  async function findOne(q: string): Promise<string | null> {
-    const res = await call(`${API}?q=${encodeURIComponent(`${q} and trashed=false`)}&spaces=drive&orderBy=createdTime&fields=files(id)`);
-    if (res.status === 404) throw new RemoteError(404);
-    return ((await res.json()) as { files?: { id: string }[] }).files?.[0]?.id ?? null;
-  }
-
-  async function findId(): Promise<string | null> {
-    // By name only: the file is still found if the user moved it out of the folder.
-    fileId ??= await findOne(`name='${DRIVE_FILE_NAME}'`);
-    return fileId;
-  }
-
+  /** Looked up on every create (rare), so a folder the user deleted or trashed is simply made again. */
   async function folderId(): Promise<string> {
-    const found = await findOne(`name='${DRIVE_FOLDER_NAME}' and mimeType='${FOLDER_MIME}'`);
-    if (found) return found;
-    const res = await call(`${API}?fields=id`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: FOLDER_MIME }),
-    });
-    const id = ((await res.json()) as { id?: string }).id;
-    if (!res.ok || !id) throw new RemoteError(res.status);
-    return id;
-  }
-
-  async function upload(id: string | null, s: Snapshot): Promise<Response> {
-    const meta = id ? {} : { name: DRIVE_FILE_NAME, parents: [await folderId()], mimeType: 'application/json' };
-    const body = new FormData();
-    body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
-    body.append('file', new Blob([JSON.stringify(s)], { type: 'application/json' }));
-    return call(id ? `${UPLOAD}/${id}?uploadType=multipart&fields=id` : `${UPLOAD}?uploadType=multipart&fields=id`, { method: id ? 'PATCH' : 'POST', body });
+    const q = encodeURIComponent(`name='${DRIVE_FOLDER_NAME}' and mimeType='${FOLDER_MIME}' and trashed=false`);
+    const found = (await json<{ files?: DriveFile[] }>(await call(`${API}?q=${q}&spaces=drive&orderBy=createdTime&fields=files(id)`))).files?.[0];
+    return found?.id ?? (await json<DriveFile>(await call(`${API}?fields=id`, sendJson('POST', { name: DRIVE_FOLDER_NAME, mimeType: FOLDER_MIME })))).id;
   }
 
   return {
-    reset() { fileId = null; },
-    async read() {
-      // A 404 on a cached id means it is stale: re-list once and only report "no file" if the fresh list is empty too.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const id = await findId();
-        if (!id) return null;
-        const res = await call(`${API}/${id}?alt=media`);
-        if (res.status !== 404) return (await res.json()) as Snapshot;
-        fileId = null;
-      }
-      return null;
+    async list() {
+      // Every non-trashed file this app created, wherever the user moved it.
+      const q = encodeURIComponent(`mimeType!='${FOLDER_MIME}' and trashed=false`);
+      const out: FileRef[] = [];
+      let page = '';
+      do {
+        const r = await json<{ files?: DriveFile[]; nextPageToken?: string }>(
+          await call(`${API}?q=${q}&spaces=drive&orderBy=createdTime&pageSize=1000&fields=nextPageToken,files(${FIELDS})${page}`));
+        out.push(...(r.files ?? []).filter((f) => f.name.toLowerCase().endsWith('.json')).map(toRef));
+        page = r.nextPageToken ? `&pageToken=${encodeURIComponent(r.nextPageToken)}` : '';
+      } while (page);
+      return out;
     },
-    async write(s) {
-      let res = await upload(await findId(), s);
-      if (res.status === 404) { // cached id went stale: re-list (never blindly create or reuse another id)
-        fileId = null;
-        res = await upload(await findId(), s);
-      }
-      if (!res.ok) throw new RemoteError(res.status);
-      if (!fileId) fileId = ((await res.json()) as { id?: string }).id ?? null;
+    async read(f) {
+      const res = await call(`${API}/${f.id}?alt=media`);
+      if (res.status === 404) return null;
+      return res.json().catch(() => null);
+    },
+    async create(name, text) {
+      const body = new FormData();
+      body.append('metadata', new Blob([JSON.stringify({ name, parents: [await folderId()], mimeType: 'application/json' })], { type: 'application/json' }));
+      body.append('file', new Blob([text], { type: 'application/json' }));
+      return toRef(await json<DriveFile>(await call(`${UPLOAD}?uploadType=multipart&fields=${FIELDS}`, { method: 'POST', body })));
+    },
+    async update(f, text) {
+      return toRef(await json<DriveFile>(await call(`${UPLOAD}/${f.id}?uploadType=media&fields=${FIELDS}`,
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text })));
+    },
+    async rename(f, name) {
+      return toRef(await json<DriveFile>(await call(`${API}/${f.id}?fields=${FIELDS}`, sendJson('PATCH', { name }))));
+    },
+    async remove(f) {
+      // To the Drive trash, not gone for good: the user can still restore it for 30 days.
+      await call(`${API}/${f.id}`, sendJson('PATCH', { trashed: true }));
     },
   };
+}
+
+export function createDriveStore(_clientId: string, getToken: () => Promise<string>): RemoteStore {
+  return createTripFilesStore(createDriveFiles(getToken));
 }
 
 
@@ -1547,7 +1737,10 @@ async function must<T>(p: Promise<T | undefined>, what: string): Promise<T> {
   return v;
 }
 
-const PROTECTED = new Set(['id', 'createdAt', 'rev', 'updatedAt', 'deleted']);
+/** Records deleted this long before their group count as deleted with it (deleteGroup marks all in one transaction). */
+const RESTORE_WINDOW_MS = 60_000;
+
+const PROTECTED =new Set(['id', 'createdAt', 'rev', 'updatedAt', 'deleted']);
 
 // ---- phone ----
 const AR = '٠١٢٣٤٥٦٧٨٩';
@@ -1662,6 +1855,29 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
         await markAll(db.expenses);
         await markAll(db.settlements);
         await db.groups.put(touch(prev, { ...prev, deleted: true }));
+      });
+      emit();
+    },
+
+    /**
+     * Undoes deleteGroup: brings back the group and the records deleted together with it. Records
+     * the user deleted on their own earlier (an expense removed days before) stay deleted: those
+     * were marked well before the group, while deleteGroup marks everything within one moment.
+     */
+    async restoreGroup(id: Id): Promise<void> {
+      await db.transaction('rw', db.groups, db.members, db.expenses, db.settlements, async () => {
+        const prev = await must(db.groups.get(id), 'group');
+        if (!prev.deleted) return;
+        const since = prev.updatedAt - RESTORE_WINDOW_MS;
+        const unmark = async <T extends Base & { groupId: Id }>(table: Table<T, Id>) => {
+          for (const r of await table.where('groupId').equals(id).toArray()) {
+            if (r.deleted && r.updatedAt >= since) await table.put(touch(r, { ...r, deleted: false }));
+          }
+        };
+        await unmark(db.members);
+        await unmark(db.expenses);
+        await unmark(db.settlements);
+        await db.groups.put(touch(prev, { ...prev, deleted: false }));
       });
       emit();
     },
@@ -2421,7 +2637,8 @@ app/src/guide/ar.md
 - بلا إنترنت: كل شيء يعمل، والمزامنة تنتظر.
 - إذا انتهت الجلسة (في Google كل ساعة تقريباً) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
 - إذا مسحت بيانات المتصفح أو غيّرت جهازك، اربط نفس الخدمة بالحساب نفسه فتعود بياناتك.
-- **الاسترداد يدوياً:** الملف `hesba-data.json` في مجلد البرنامج نسخة كاملة ظاهرة. نزّله من Google Drive أو Dropbox، ثم في حسبة اضغط **استيراد نسخة** واختره. يُدمج مع بياناتك ولا يمسح شيئاً.
+- **الاسترداد يدوياً:** لكل رحلة ملف ظاهر في مجلد البرنامج باسم الرحلة وتاريخ إنشائها، مثل `سفر - 2026-12-08.json`، وكل ملف نسخة كاملة لتلك الرحلة. نزّله من Google Drive أو Dropbox، ثم في حسبة اضغط **استيراد نسخة** واختره. يُدمج مع بياناتك ولا يمسح شيئاً.
+- **استرجاع رحلة محذوفة:** الرحلة المحذوفة لا تضيع. افتح **الإعدادات ← الرحلات المحذوفة** واضغط **استرجاع** بجانبها، فتعود بأعضائها ومصاريفها على كل أجهزتك. استيراد ملف قديم لا يعيدها، لأن الحذف أحدث منه.
 - لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
 **نسخة احتياطية يدوية:**
@@ -2589,7 +2806,8 @@ Go to **Settings**, then **Sync and backup**.
 - Offline: everything works and syncing waits.
 - When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
-- **Manual restore:** the file `hesba-data.json` in the app's folder is a full, visible copy. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
+- **Manual restore:** each trip has a visible file in the app's folder named after the trip and the day it was created, e.g. `Trip - 2026-12-08.json`, and each file is a complete copy of that trip. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
+- **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Importing an older file does not bring it back, because the deletion is newer.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
@@ -2885,7 +3103,8 @@ app/src/i18n/ar.json
               "تُغلق النافذة وترجع لحسبة، وتظهر «متزامن» ✓ مع أيقونة سحابة خضراء في الأعلى."
             ],
             "notes": [
-              "تُحفظ البيانات في ملف hesba-data.json داخل مجلد ظاهر باسم Hesba في «ملفاتي» على Google Drive. البرنامج لا يرى إلا الملفات التي أنشأها هو.",
+              "تُحفظ كل رحلة في ملف مستقل باسمها وتاريخ إنشائها (مثل «سفر - 2026-12-08.json») داخل مجلد ظاهر باسم Hesba في «ملفاتي» على Google Drive. البرنامج لا يرى إلا الملفات التي أنشأها هو.",
+              "الرحلات المحذوفة تُحفظ في الملف hesba-deleted.json لتعرف أجهزتك الأخرى بالحذف. لاسترجاع رحلة محذوفة استخدم «الرحلات المحذوفة» في الإعدادات، لا ملف النسخة.",
               "تنتهي جلسة Google كل ساعة تقريباً. عندها تصبح أيقونة السحابة في الأعلى حمراء: اضغطها مرة واحدة لتسجيل الدخول وتكمل المزامنة.",
               "على الآيفون: إذا لم تفتح نافذة Google، افتح الإعدادات ← Safari وأوقف «حظر النوافذ المنبثقة»."
             ]
@@ -2900,12 +3119,21 @@ app/src/i18n/ar.json
               "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط Dropbox»."
             ],
             "notes": [
-              "تُحفظ البيانات في ملف hesba-data.json داخل مجلد ظاهر: Apps/Hesba في Dropbox. البرنامج لا يستطيع رؤية أي ملف خارجه.",
+              "تُحفظ كل رحلة في ملف مستقل باسمها وتاريخ إنشائها (مثل «سفر - 2026-12-08.json») داخل مجلد ظاهر: Apps/Hesba في Dropbox. البرنامج لا يستطيع رؤية أي ملف خارجه.",
+              "الرحلات المحذوفة تُحفظ في الملف hesba-deleted.json لتعرف أجهزتك الأخرى بالحذف. لاسترجاع رحلة محذوفة استخدم «الرحلات المحذوفة» في الإعدادات، لا ملف النسخة.",
               "يبقى الربط فعّالاً، ولا تحتاج لتسجيل الدخول مرة أخرى على نفس الجهاز."
             ]
           }
         }
       }
+    },
+    "deleted": {
+      "title": "الرحلات المحذوفة",
+      "body": "الرحلة المحذوفة لا تضيع: استرجعها من هنا مع أعضائها ومصاريفها، وتعود على كل أجهزتك.",
+      "empty": "لا توجد رحلات محذوفة.",
+      "when": "حُذفت في {{date}}",
+      "restore": "استرجاع",
+      "restored": "تم استرجاع رحلة «{{name}}»"
     },
     "privacy": "سياسة الخصوصية",
     "app": {
@@ -2939,7 +3167,7 @@ app/src/i18n/ar.json
     "unarchive": "إلغاء الأرشفة",
     "archiveHint": "تبقى المجموعة محفوظة وتظهر في قسم المؤرشفة.",
     "delete": "حذف المجموعة",
-    "deleteConfirmText": "سيُحذف «{{name}}» بكل أفرادها ومصاريفها وتحويلاتها من هذا الجهاز ومن الأجهزة المتزامنة. لا يمكن التراجع.",
+    "deleteConfirmText": "سيُحذف «{{name}}» بكل أفرادها ومصاريفها وتحويلاتها من هذا الجهاز ومن الأجهزة المتزامنة. يمكنك استرجاعها لاحقاً من الإعدادات ← الرحلات المحذوفة.",
     "deleteConfirm": "نعم، احذف المجموعة"
   },
   "groups": {
@@ -3314,7 +3542,8 @@ app/src/i18n/en.json
               "The window closes, you are back in Hesba, and it shows “Synced” ✓ with a green cloud at the top."
             ],
             "notes": [
-              "Data is kept in the file hesba-data.json inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
+              "Each trip is kept in its own file named after the trip and the day it was created (e.g. “Trip - 2026-12-08.json”) inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
+              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, use “Deleted trips” in Settings, not a backup file.",
               "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
               "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
             ]
@@ -3329,12 +3558,21 @@ app/src/i18n/en.json
               "You come back to Hesba automatically and see “Dropbox connected”."
             ],
             "notes": [
-              "Data is kept in the file hesba-data.json inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
+              "Each trip is kept in its own file named after the trip and the day it was created (e.g. “Trip - 2026-12-08.json”) inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
+              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, use “Deleted trips” in Settings, not a backup file.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
           }
         }
       }
+    },
+    "deleted": {
+      "title": "Deleted trips",
+      "body": "A deleted trip is not lost: restore it here with its members and expenses, and it comes back on all your devices.",
+      "empty": "No deleted trips.",
+      "when": "Deleted on {{date}}",
+      "restore": "Restore",
+      "restored": "Trip “{{name}}” restored"
     },
     "privacy": "Privacy policy",
     "app": {
@@ -3368,7 +3606,7 @@ app/src/i18n/en.json
     "unarchive": "Unarchive",
     "archiveHint": "The group stays saved and moves to the Archived section.",
     "delete": "Delete group",
-    "deleteConfirmText": "“{{name}}” and all its members, expenses and transfers will be deleted from this device and synced devices. This cannot be undone.",
+    "deleteConfirmText": "“{{name}}” and all its members, expenses and transfers will be deleted from this device and synced devices. You can bring it back later from Settings → Deleted trips.",
     "deleteConfirm": "Yes, delete the group"
   },
   "groups": {
@@ -7110,6 +7348,62 @@ export function CloudGuideSheet({ provider, onClose, onConnect }: GuideProps) {
 
 
 ================================================================================
+app/src/ui/settings/DeletedTripsSection.tsx
+================================================================================
+import { useTranslation } from 'react-i18next';
+import { listGroups, repo } from '../../data/repo';
+import { Card } from '../components/Card';
+import { useToast } from '../components/toastContext';
+import { groupGradient } from '../groups/groupOptions';
+import { useLive } from '../useLive';
+
+/**
+ * Settings card: trips deleted on this device or on a synced one, newest deletion first, each with
+ * a Restore button. Deleted trips are kept (as sync tombstones), so restoring is always possible.
+ */
+export function DeletedTripsSection() {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  const deleted = useLive(async () => (await listGroups({ includeDeleted: true }))
+    .filter((g) => g.deleted)
+    .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id)), []);
+  const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.language, { year: 'numeric', month: 'short', day: 'numeric' });
+
+  const restore = async (id: string, name: string) => {
+    await repo.restoreGroup(id);
+    toast.show({ message: t('settings.deleted.restored', { name }) });
+  };
+
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t('settings.deleted.title')}</h2>
+      <p className="mb-3 text-sm text-muted">{t('settings.deleted.body')}</p>
+      {deleted && deleted.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-line p-3 text-center text-sm text-muted" data-testid="deleted-empty">
+          {t('settings.deleted.empty')}
+        </p>
+      )}
+      <ul className="grid gap-2">
+        {deleted?.map((g) => (
+          <li key={g.id} className="flex items-center gap-3 rounded-2xl border border-line bg-bg p-3" data-testid="deleted-trip">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl text-xl" style={{ background: groupGradient(g.color) }} aria-hidden="true">{g.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{g.name}</span>
+              <span className="block text-xs text-muted">{t('settings.deleted.when', { date: date(g.updatedAt) })}</span>
+            </span>
+            <button type="button" className="shrink-0 rounded-xl bg-accent/15 px-3 py-2 text-sm font-semibold text-accent transition-colors hover:bg-accent/25"
+              onClick={() => void restore(g.id, g.name)} data-testid="restore-trip">
+              {t('settings.deleted.restore')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+
+================================================================================
 app/src/ui/settings/PinSection.tsx
 ================================================================================
 import { useState, type FormEvent } from 'react';
@@ -7224,6 +7518,7 @@ import { Tabs } from '../components/Tabs';
 import { AppSection } from '../install/AppSection';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
+import { DeletedTripsSection } from './DeletedTripsSection';
 import { PinSection } from './PinSection';
 import { SyncSection } from './SyncSection';
 import { useSettings } from './useSettings';
@@ -7260,6 +7555,9 @@ export function SettingsPage() {
         </StaggerItem>
         <StaggerItem>
           <SyncSection />
+        </StaggerItem>
+        <StaggerItem>
+          <DeletedTripsSection />
         </StaggerItem>
         <StaggerItem>
           <PinSection />
@@ -8713,7 +9011,7 @@ app/tests/data/cloud.test.ts
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDropboxStore } from '../../src/data/cloud/dropbox';
+import { createDropboxFiles, createDropboxStore, dropboxArg } from '../../src/data/cloud/dropbox';
 import { createRedirectAuth, finishRedirect, pkceChallenge, redirectUri } from '../../src/data/cloud/redirectAuth';
 import type { Snapshot } from '../../src/core/merge';
 
@@ -8809,30 +9107,55 @@ describe('PKCE redirect sign-in', () => {
   });
 });
 
-describe('Dropbox store', () => {
-  const store = createDropboxStore(async () => 'TOK');
+describe('Dropbox files', () => {
+  const files = createDropboxFiles(async () => 'TOK');
+  const arg = (call: unknown[]) => JSON.parse((((call[1] as RequestInit).headers) as Record<string, string>)['Dropbox-API-Arg']!) as object;
 
-  it('reads the file, and treats path/not_found as "nothing saved yet"', async () => {
-    fetchMock.mockResolvedValueOnce(json(200, SNAP));
-    expect(await store.read()).toEqual(SNAP);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://content.dropboxapi.com/2/files/download');
-    expect(init.headers).toMatchObject({ Authorization: 'Bearer TOK', 'Dropbox-API-Arg': '{"path":"/hesba-data.json"}' });
-
-    fetchMock.mockResolvedValueOnce(json(409, { error_summary: 'path/not_found/..' }));
-    expect(await store.read()).toBeNull();
+  it('Dropbox-API-Arg is ASCII: Arabic names are sent as \\u escapes and still parse back', () => {
+    const header = dropboxArg({ path: '/سفر - 2026-12-08.json' });
+    expect(header).toMatch(/^[\x20-\x7e]+$/);
+    expect(JSON.parse(header)).toEqual({ path: '/سفر - 2026-12-08.json' });
   });
 
-  it('writes with overwrite mode; an auth failure surfaces as 401', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
-    await store.write(SNAP);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://content.dropboxapi.com/2/files/upload');
-    expect(JSON.parse((init.headers as Record<string, string>)['Dropbox-API-Arg'])).toEqual({ path: '/hesba-data.json', mode: 'overwrite', mute: true });
-    expect(init.body).toBe(JSON.stringify(SNAP));
+  it('lists json files of the app folder across pages', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { entries: [{ '.tag': 'file', id: 'id:1', name: 'سفر - 2026-12-08.json', rev: 'r1' }, { '.tag': 'folder', id: 'id:d', name: 'x.json' }], cursor: 'C', has_more: true }))
+      .mockResolvedValueOnce(json(200, { entries: [{ '.tag': 'file', id: 'id:2', name: 'pic.png', rev: 'r2' }], cursor: 'C2', has_more: false }));
+    expect(await files.list()).toEqual([{ id: 'id:1', name: 'سفر - 2026-12-08.json', version: 'r1' }]);
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.dropboxapi.com/2/files/list_folder');
+    expect(JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string)).toEqual({ cursor: 'C' });
+  });
 
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
-    await expect(store.write(SNAP)).rejects.toMatchObject({ status: 401 });
+  it('reads by id, and treats path/not_found as gone', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, SNAP));
+    expect(await files.read({ id: 'id:1', name: 'a.json' })).toEqual(SNAP);
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://content.dropboxapi.com/2/files/download');
+    expect(arg(fetchMock.mock.calls[0]!)).toEqual({ path: 'id:1' });
+    fetchMock.mockResolvedValueOnce(json(409, { error_summary: 'path/not_found/..' }));
+    expect(await files.read({ id: 'id:1', name: 'a.json' })).toBeNull();
+  });
+
+  it('creates new files without overwriting, updates by id, renames and deletes', async () => {
+    const meta = { '.tag': 'file', id: 'id:9', name: 'سفر - 2026-12-08.json', rev: 'r9' };
+    fetchMock
+      .mockResolvedValueOnce(json(200, meta))
+      .mockResolvedValueOnce(json(200, meta))
+      .mockResolvedValueOnce(json(200, { metadata: { ...meta, name: 'b.json' } }))
+      .mockResolvedValueOnce(json(200, {}));
+    expect(await files.create('سفر - 2026-12-08.json', '{}')).toEqual({ id: 'id:9', name: 'سفر - 2026-12-08.json', version: 'r9' });
+    expect(arg(fetchMock.mock.calls[0]!)).toEqual({ path: '/سفر - 2026-12-08.json', mode: 'add', autorename: true, mute: true });
+    await files.update({ id: 'id:9', name: 'x' }, '{"a":1}');
+    expect(arg(fetchMock.mock.calls[1]!)).toEqual({ path: 'id:9', mode: 'overwrite', mute: true });
+    expect((fetchMock.mock.calls[1]![1] as RequestInit).body).toBe('{"a":1}');
+    expect(await files.rename({ id: 'id:9', name: 'x' }, 'b.json')).toMatchObject({ name: 'b.json' });
+    expect(JSON.parse((fetchMock.mock.calls[2]![1] as RequestInit).body as string)).toEqual({ from_path: 'id:9', to_path: '/b.json', autorename: false });
+    await files.remove({ id: 'id:9', name: 'b.json' });
+    expect(fetchMock.mock.calls[3]![0]).toBe('https://api.dropboxapi.com/2/files/delete_v2');
+  });
+
+  it('an old token without files.metadata.read surfaces as 401 (sign in again)', async () => {
+    fetchMock.mockResolvedValueOnce(json(401, { error_summary: 'missing_scope/..' }));
+    await expect(createDropboxStore(async () => 'TOK').read()).rejects.toMatchObject({ status: 401 });
   });
 });
 
@@ -9013,6 +9336,36 @@ describe('deleteGroup', () => {
     expect(await listSettlements(g.id)).toEqual([]);
     expect((await listMembers(g.id, { includeDeleted: true })).every((m) => m.deleted)).toBe(true);
     expect((await listMembers(other.id)).map((m) => m.id)).toEqual([keep.id]);
+  });
+});
+
+describe('restoreGroup', () => {
+  it('brings back the group and what was deleted with it, but not what was deleted on its own earlier', async () => {
+    const g = await repo.createGroup(G);
+    const a = await repo.addMember(g.id, { name: 'A' }, 'now');
+    const b = await repo.addMember(g.id, { name: 'B' }, 'now');
+    const kept = await repo.saveExpense(exp(g.id, a.id, [a.id, b.id]));
+    const old = await repo.saveExpense(exp(g.id, b.id, [a.id, b.id]));
+    await repo.deleteExpense(old.id);
+    // The single expense was deleted two minutes before the trip.
+    const o = (await db.expenses.get(old.id))!;
+    await db.expenses.put({ ...o, updatedAt: o.updatedAt - 120_000 });
+    await repo.deleteGroup(g.id);
+    const deleted = (await getGroup(g.id))!;
+
+    await repo.restoreGroup(g.id);
+
+    const back = (await getGroup(g.id))!;
+    expect(back.deleted).toBe(false);
+    expect(back.rev).toBeGreaterThan(deleted.rev); // newer than the delete, so it wins on other devices
+    expect((await listMembers(g.id)).map((m) => m.id)).toEqual([a.id, b.id]);
+    expect((await listExpenses(g.id)).map((e) => e.id)).toEqual([kept.id]);
+  });
+
+  it('does nothing to a trip that is not deleted', async () => {
+    const g = await repo.createGroup(G);
+    await repo.restoreGroup(g.id);
+    expect((await getGroup(g.id))!.rev).toBe(1);
   });
 });
 
@@ -9258,7 +9611,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snapshot } from '../../src/core/merge';
 import { openDb, type HesbaDB } from '../../src/data/db';
-import { createDriveStore } from '../../src/data/drive';
+import { createDriveFiles, createDriveStore } from '../../src/data/drive';
 import { createRepo, type Repo } from '../../src/data/repo';
 import { createSync, isValidSnapshot, RemoteError, type RemoteStore } from '../../src/data/sync';
 import { loadFinance } from '../../src/ui/balances/finance';
@@ -9504,89 +9857,215 @@ describe('isValidSnapshot', () => {
   });
 });
 
-describe('drive store', () => {
-  const snap: Snapshot = { schema: 1, groups: [], members: [], expenses: [], settlements: [], exportedAt: 1 };
+describe('drive files', () => {
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+  const files = () => createDriveFiles(async () => 'tok');
 
-  it('read returns null when no file exists: searches by name among the files the app created (not trashed)', async () => {
-    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ files: [] }));
-    const st = createDriveStore('cid', async () => 'tok');
-    expect(await st.read()).toBeNull();
-    const [url, init] = f.mock.calls[0]!;
-    expect(String(url)).not.toContain('appDataFolder');
-    expect(decodeURIComponent(String(url))).toContain("name='hesba-data.json' and trashed=false");
-    expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+  it('lists only the json files the app created (not trashed, not folders), following pages', async () => {
+    const f = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ files: [{ id: 'A', name: 'سفر - 2026-12-08.json', version: '3' }, { id: 'X', name: 'photo.png' }], nextPageToken: 'P2' }))
+      .mockResolvedValueOnce(json({ files: [{ id: 'B', name: 'hesba-deleted.json', version: '1' }] }));
+    expect(await files().list()).toEqual([
+      { id: 'A', name: 'سفر - 2026-12-08.json', version: '3' },
+      { id: 'B', name: 'hesba-deleted.json', version: '1' },
+    ]);
+    const url = decodeURIComponent(String(f.mock.calls[0]![0]));
+    expect(url).toContain("mimeType!='application/vnd.google-apps.folder' and trashed=false");
+    expect(url).not.toContain('appDataFolder');
+    expect(String(f.mock.calls[1]![0])).toContain('pageToken=P2');
+    expect((f.mock.calls[0]![1]!.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
-  it('first write creates the visible Hesba folder, puts the file in it, then PATCHes the cached id', async () => {
+  it('creates a file inside the visible Hesba folder, making the folder when it is missing', async () => {
     const f = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ files: [] })) // find file
       .mockResolvedValueOnce(json({ files: [] })) // find folder
       .mockResolvedValueOnce(json({ id: 'DIR' })) // create folder
-      .mockResolvedValueOnce(json({ id: 'F1' })) // create file
-      .mockResolvedValueOnce(json({ id: 'F1' })); // patch
-    const st = createDriveStore('cid', async () => 'tok');
-    await st.write(snap);
-    await st.write(snap);
-    expect(decodeURIComponent(String(f.mock.calls[1]![0]))).toContain("name='Hesba' and mimeType='application/vnd.google-apps.folder' and trashed=false");
-    expect(JSON.parse(f.mock.calls[2]![1]!.body as string)).toEqual({ name: 'Hesba', mimeType: 'application/vnd.google-apps.folder' });
-    const meta = JSON.parse(await ((f.mock.calls[3]![1]!.body as FormData).get('metadata') as Blob).text()) as { parents: string[]; name: string };
-    expect(meta).toMatchObject({ name: 'hesba-data.json', parents: ['DIR'] });
-    expect(f.mock.calls[3]![1]!.method).toBe('POST');
-    expect(String(f.mock.calls[4]![0])).toContain('/F1?uploadType=multipart');
-    expect(f.mock.calls[4]![1]!.method).toBe('PATCH');
-    expect(f).toHaveBeenCalledTimes(5);
+      .mockResolvedValueOnce(json({ id: 'F1', name: 'سفر - 2026-12-08.json', version: '1' }));
+    expect(await files().create('سفر - 2026-12-08.json', '{}')).toMatchObject({ id: 'F1' });
+    expect(decodeURIComponent(String(f.mock.calls[0]![0]))).toContain("name='Hesba' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    expect(JSON.parse(f.mock.calls[1]![1]!.body as string)).toEqual({ name: 'Hesba', mimeType: 'application/vnd.google-apps.folder' });
+    const meta = JSON.parse(await ((f.mock.calls[2]![1]!.body as FormData).get('metadata') as Blob).text()) as object;
+    expect(meta).toMatchObject({ name: 'سفر - 2026-12-08.json', parents: ['DIR'] });
   });
 
-  it('reuses an existing Hesba folder instead of creating a second one', async () => {
+  it('reuses an existing Hesba folder', async () => {
     const f = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ files: [] })) // find file (the user deleted it)
-      .mockResolvedValueOnce(json({ files: [{ id: 'DIR' }] })) // folder still there
-      .mockResolvedValueOnce(json({ id: 'F2' })); // create file
-    await createDriveStore('c', async () => 't').write(snap);
-    expect(f).toHaveBeenCalledTimes(3);
-    expect(f.mock.calls[2]![1]!.method).toBe('POST');
+      .mockResolvedValueOnce(json({ files: [{ id: 'DIR' }] }))
+      .mockResolvedValueOnce(json({ id: 'F2', name: 'a.json' }));
+    await files().create('a.json', '{}');
+    expect(f).toHaveBeenCalledTimes(2);
   });
 
-  it('stale cached id: 404 on read re-lists and returns the other file content', async () => {
-    const other = { ...snap, exportedAt: 42 };
-    const f = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ files: [{ id: 'OLD' }] })) // list
-      .mockResolvedValueOnce(json(snap)) // read OLD
-      .mockResolvedValueOnce(new Response('', { status: 404 })) // OLD gone
-      .mockResolvedValueOnce(json({ files: [{ id: 'NEW' }] })) // re-list
-      .mockResolvedValueOnce(json(other)); // read NEW
-    const st = createDriveStore('c', async () => 't');
-    await st.read();
-    expect(await st.read()).toEqual(other);
-    expect(String(f.mock.calls[4]![0])).toContain('/NEW?alt=media');
+  it('updates, renames and trashes (never deletes for good)', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ id: 'F', name: 'b.json', version: '2' }));
+    const ref = { id: 'F', name: 'a.json' };
+    await files().update(ref, '{"x":1}');
+    await files().rename(ref, 'b.json');
+    await files().remove(ref);
+    expect(String(f.mock.calls[0]![0])).toContain('/upload/drive/v3/files/F?uploadType=media');
+    expect(f.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', body: '{"x":1}' });
+    expect(JSON.parse(f.mock.calls[1]![1]!.body as string)).toEqual({ name: 'b.json' });
+    expect(JSON.parse(f.mock.calls[2]![1]!.body as string)).toEqual({ trashed: true });
   });
 
-  it('stale cached id: write after 404 PATCHes the re-listed id, not a new file', async () => {
-    const f = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ files: [{ id: 'OLD' }] })) // list
-      .mockResolvedValueOnce(new Response('', { status: 404 })) // PATCH OLD
-      .mockResolvedValueOnce(json({ files: [{ id: 'NEW' }] })) // re-list
-      .mockResolvedValueOnce(json({ id: 'NEW' })); // PATCH NEW
-    await createDriveStore('c', async () => 't').write(snap);
-    expect(f.mock.calls[3]![1]!.method).toBe('PATCH');
-    expect(String(f.mock.calls[3]![0])).toContain('/NEW?uploadType=multipart');
-  });
-
-  it('reset() forgets the cached id', async () => {
-    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ files: [{ id: 'F' }] }));
-    const st = createDriveStore('c', async () => 't');
-    await st.read().catch(() => {}); // list + (unparseable) read
-    st.reset!();
-    await st.read().catch(() => {});
-    expect(f.mock.calls.filter(([u]) => decodeURIComponent(String(u)).includes("name='hesba-data.json'"))).toHaveLength(2);
-  });
-
-  it('HTTP 401 becomes RemoteError(401); getToken rejection propagates', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 401 }));
-    await expect(createDriveStore('c', async () => 't').read()).rejects.toMatchObject({ status: 401 });
+  it('read: a gone file is null; 404 on update and 401 anywhere become RemoteError', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('', { status: 404 }))
+      .mockResolvedValueOnce(new Response('', { status: 404 }))
+      .mockResolvedValueOnce(new Response('', { status: 401 }));
+    expect(await files().read({ id: 'F', name: 'a.json' })).toBeNull();
+    await expect(files().update({ id: 'F', name: 'a.json' }, '{}')).rejects.toMatchObject({ status: 404 });
+    await expect(files().list()).rejects.toMatchObject({ status: 401 });
     const needs = new RemoteError(401);
     await expect(createDriveStore('c', async () => { throw needs; }).read()).rejects.toBe(needs);
+  });
+});
+
+
+================================================================================
+app/tests/data/tripFiles.test.ts
+================================================================================
+import { describe, expect, it } from 'vitest';
+import type { Snapshot } from '../../src/core/merge';
+import type { Expense, Group, Member } from '../../src/core/types';
+import { createTripFilesStore, DELETED_FILE, LEGACY_FILE, splitByTrip, tripFileName, type FileRef, type FileStore } from '../../src/data/cloud/tripFiles';
+import { RemoteError } from '../../src/data/sync';
+
+/** An in-memory cloud folder that counts each operation. */
+function memoryFolder() {
+  const files = new Map<string, { name: string; text: string; version: number }>();
+  const ops = { create: 0, update: 0, rename: 0, remove: 0, read: 0 };
+  let n = 0;
+  const ref = (id: string): FileRef => ({ id, name: files.get(id)!.name, version: String(files.get(id)!.version) });
+  const fs: FileStore = {
+    async list() { return [...files.keys()].map(ref); },
+    async read(f) { ops.read++; const x = files.get(f.id); return x ? JSON.parse(x.text) : null; },
+    async create(name, text) { ops.create++; const id = `f${++n}`; files.set(id, { name, text, version: 1 }); return ref(id); },
+    async update(f, text) {
+      ops.update++;
+      const x = files.get(f.id);
+      if (!x) throw new RemoteError(404);
+      x.text = text; x.version++; return ref(f.id);
+    },
+    async rename(f, name) {
+      ops.rename++;
+      if ([...files.values()].some((x) => x.name === name)) throw new RemoteError(409, 'to/conflict');
+      files.get(f.id)!.name = name; return ref(f.id);
+    },
+    async remove(f) { ops.remove++; files.delete(f.id); },
+  };
+  const names = () => [...files.values()].map((x) => x.name).sort();
+  const content = (name: string) => JSON.parse([...files.values()].find((x) => x.name === name)!.text) as Snapshot;
+  return { fs, files, ops, names, content };
+}
+
+const DAY = Date.UTC(2026, 11, 8, 9);
+const group = (id: string, name: string, extra: Partial<Group> = {}): Group =>
+  ({ id, name, icon: '🏝', color: '#f00', currency: 'KWD', createdAt: DAY, updatedAt: DAY, rev: 1, deleted: false, ...extra });
+const member = (id: string, groupId: string, extra: Partial<Member> = {}): Member =>
+  ({ id, groupId, name: id, joinOrder: 0, joinedAt: 0, updatedAt: DAY, rev: 1, deleted: false, ...extra });
+const expense = (id: string, groupId: string, extra: Partial<Expense> = {}): Expense =>
+  ({ id, groupId, payerId: 'm', amountMinor: 100, description: '', category: 'food', occurredAt: DAY, forAll: true, participantIds: ['m'], seq: 0, updatedAt: DAY, rev: 1, deleted: false, ...extra });
+const snap = (p: Partial<Snapshot>): Snapshot => ({ schema: 1, groups: [], members: [], expenses: [], settlements: [], exportedAt: 0, ...p });
+
+describe('tripFileName', () => {
+  it('is "<name> - <creation date>.json", keeping Arabic and dropping characters no system accepts', () => {
+    expect(tripFileName({ name: 'سفر', createdAt: DAY })).toBe('سفر - 2026-12-08.json');
+    expect(tripFileName({ name: ' a/b:c*?"<>|  d ', createdAt: DAY })).toBe('a b c d - 2026-12-08.json');
+    expect(tripFileName({ name: '...', createdAt: DAY })).toBe('Hesba - 2026-12-08.json');
+    expect(tripFileName({ name: 'x'.repeat(200), createdAt: DAY })).toBe(`${'x'.repeat(60)} - 2026-12-08.json`);
+  });
+});
+
+describe('splitByTrip', () => {
+  it('gives each live trip its own complete file and puts deleted trips in hesba-deleted.json', () => {
+    const parts = splitByTrip(snap({
+      groups: [group('g1', 'Trip'), group('g2', 'Trip', { createdAt: DAY + 1 }), group('g3', 'Gone', { deleted: true })],
+      members: [member('m1', 'g1'), member('m2', 'g2'), member('m3', 'g3', { deleted: true })],
+      expenses: [expense('e1', 'g1', { updatedAt: DAY + 50 })],
+    }));
+    expect(parts.map((p) => p.name)).toEqual(['Trip - 2026-12-08.json', 'Trip - 2026-12-08 (2).json', DELETED_FILE]);
+    expect(parts[0]!.snapshot).toMatchObject({ groups: [{ id: 'g1' }], members: [{ id: 'm1' }], expenses: [{ id: 'e1' }], exportedAt: DAY + 50 });
+    expect(parts[2]!.snapshot).toMatchObject({ groups: [{ id: 'g3' }], members: [{ id: 'm3' }] });
+  });
+});
+
+describe('trip files store', () => {
+  const s1 = snap({ groups: [group('g1', 'سفر')], members: [member('m1', 'g1')] });
+
+  it('writes one file per trip and reads them back merged', async () => {
+    const f = memoryFolder();
+    const st = createTripFilesStore(f.fs);
+    expect(await st.read()).toBeNull();
+    const s = snap({ ...s1, groups: [...s1.groups, group('g2', 'Beach')] });
+    await st.write(s);
+    expect(f.names()).toEqual(['Beach - 2026-12-08.json', 'سفر - 2026-12-08.json']);
+    const back = await createTripFilesStore(f.fs).read();
+    expect(back?.groups.map((g) => g.id).sort()).toEqual(['g1', 'g2']);
+  });
+
+  it('does not upload a trip that did not change', async () => {
+    const f = memoryFolder();
+    const st = createTripFilesStore(f.fs);
+    await st.write(s1);
+    await st.write({ ...s1, exportedAt: 999 });
+    expect(f.ops).toMatchObject({ create: 1, update: 0 });
+  });
+
+  it('renaming a trip renames its file (matched by trip id, not by name)', async () => {
+    const f = memoryFolder();
+    const st = createTripFilesStore(f.fs);
+    await st.write(s1);
+    await st.write(snap({ ...s1, groups: [group('g1', 'Paris', { updatedAt: DAY + 5, rev: 2 })] }));
+    expect(f.names()).toEqual(['Paris - 2026-12-08.json']);
+    expect(f.content('Paris - 2026-12-08.json').groups[0]!.name).toBe('Paris');
+  });
+
+  it('moves the old all-in-one file into per-trip files, then removes it', async () => {
+    const f = memoryFolder();
+    await f.fs.create(LEGACY_FILE, JSON.stringify(s1));
+    const st = createTripFilesStore(f.fs);
+    const remote = await st.read();
+    expect(remote?.groups[0]!.id).toBe('g1');
+    await st.write(remote!);
+    expect(f.names()).toEqual(['سفر - 2026-12-08.json']);
+  });
+
+  it('a deleted trip leaves its file for hesba-deleted.json', async () => {
+    const f = memoryFolder();
+    const st = createTripFilesStore(f.fs);
+    await st.write(s1);
+    await st.write(snap({ groups: [group('g1', 'سفر', { deleted: true, updatedAt: DAY + 9, rev: 2 })], members: [member('m1', 'g1', { deleted: true, updatedAt: DAY + 9 })] }));
+    expect(f.names()).toEqual([DELETED_FILE]);
+    expect(f.content(DELETED_FILE).groups[0]).toMatchObject({ id: 'g1', deleted: true });
+  });
+
+  it('leaves files that are not ours alone, and recreates a trip file removed by hand', async () => {
+    const f = memoryFolder();
+    await f.fs.create('notes.json', '{"hello":1}');
+    const st = createTripFilesStore(f.fs);
+    await st.write(s1);
+    const id = [...f.files].find(([, x]) => x.name.startsWith('سفر'))![0];
+    f.files.delete(id);
+    await st.write(snap({ ...s1, members: [member('m1', 'g1', { name: 'new', updatedAt: DAY + 1 })] }));
+    expect(f.names()).toEqual(['notes.json', 'سفر - 2026-12-08.json']);
+  });
+
+  it('keeps one file when two devices created the same trip file, removing the duplicate', async () => {
+    const f = memoryFolder();
+    await f.fs.create('سفر - 2026-12-08.json', JSON.stringify(s1));
+    await f.fs.create('سفر - 2026-12-08 (1).json', JSON.stringify(s1));
+    const st = createTripFilesStore(f.fs);
+    await st.write((await st.read())!);
+    expect(f.names()).toEqual(['سفر - 2026-12-08.json']);
+  });
+
+  it('reads only files whose version changed since the last read', async () => {
+    const f = memoryFolder();
+    const st = createTripFilesStore(f.fs);
+    await st.write(s1);
+    await st.read();
+    expect(f.ops.read).toBe(0);
   });
 });
 
@@ -9647,13 +10126,13 @@ test('backup export then import into a fresh browser context restores the data (
   await ctx2.close();
 });
 
-test('settings lists the three cloud services, each with a step-by-step guide', async ({ page }) => {
+test('settings lists the cloud services, each with a step-by-step guide', async ({ page }) => {
   await page.goto('./#/settings');
   for (const name of ['Google Drive', 'Dropbox']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
 
   await page.getByTestId('cloud-dropbox').click();
   const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });
-  await expect(sheet.getByRole('listitem')).toHaveCount(5 + 3); // 5 steps + 2 notes + "other devices"
+  await expect(sheet.getByRole('listitem')).toHaveCount(5 + 4); // 5 steps + 3 notes + "other devices"
   await expect(sheet).toContainText('Allow');
   await expect(sheet).toContainText('Apps/Hesba');
   // Not enabled in this build (no app key): the button is there but disabled, with a note.
@@ -10277,7 +10756,7 @@ test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gon
 
   await del.click();
   const dialog = page.getByRole('dialog', { name: 'حذف المجموعة' });
-  await expect(dialog).toContainText('لا يمكن التراجع');
+  await expect(dialog).toContainText('الرحلات المحذوفة');
   await expect(dialog).toContainText('«سفر»');
   await dialog.getByRole('button', { name: 'نعم، احذف المجموعة' }).click();
   await expect(page.getByRole('link', { name: /سفر/ })).toHaveCount(0);
@@ -10286,6 +10765,29 @@ test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gon
   // A plain tap still opens a group.
   await page.getByRole('link', { name: /ديوانية/ }).click();
   await expect(page.getByRole('heading', { name: 'ديوانية' })).toBeVisible();
+});
+
+test('a deleted trip comes back from Settings, members and expenses included', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    const g = await repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    const m = await repo.addMember(g.id, { name: 'أحمد' }, 'now');
+    await repo.saveExpense({ groupId: g.id, payerId: m.id, amountMinor: 45000, description: 'فندق', category: 'lodging', occurredAt: Date.now(), forAll: true, participantIds: [m.id] });
+    await repo.deleteGroup(g.id);
+  });
+  await page.goto('./#/settings');
+  const row = page.getByTestId('deleted-trip');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('سفر');
+  await row.getByRole('button', { name: 'استرجاع' }).click();
+  await expect(page.getByText('تم استرجاع رحلة «سفر»')).toBeVisible();
+  await expect(page.getByTestId('deleted-empty')).toBeVisible();
+
+  await page.goto('./');
+  await page.getByRole('link', { name: /سفر/ }).click();
+  await expect(page.getByRole('heading', { name: 'سفر' })).toBeVisible();
+  await expect(page.getByText('فندق')).toBeVisible();
 });
 
 test('the contacts button fills the number (and an empty name) from the picked contact', async ({ page }) => {

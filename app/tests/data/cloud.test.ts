@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDropboxStore } from '../../src/data/cloud/dropbox';
+import { createDropboxFiles, createDropboxStore, dropboxArg } from '../../src/data/cloud/dropbox';
 import { createRedirectAuth, finishRedirect, pkceChallenge, redirectUri } from '../../src/data/cloud/redirectAuth';
 import type { Snapshot } from '../../src/core/merge';
 
@@ -97,30 +97,55 @@ describe('PKCE redirect sign-in', () => {
   });
 });
 
-describe('Dropbox store', () => {
-  const store = createDropboxStore(async () => 'TOK');
+describe('Dropbox files', () => {
+  const files = createDropboxFiles(async () => 'TOK');
+  const arg = (call: unknown[]) => JSON.parse((((call[1] as RequestInit).headers) as Record<string, string>)['Dropbox-API-Arg']!) as object;
 
-  it('reads the file, and treats path/not_found as "nothing saved yet"', async () => {
-    fetchMock.mockResolvedValueOnce(json(200, SNAP));
-    expect(await store.read()).toEqual(SNAP);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://content.dropboxapi.com/2/files/download');
-    expect(init.headers).toMatchObject({ Authorization: 'Bearer TOK', 'Dropbox-API-Arg': '{"path":"/hesba-data.json"}' });
-
-    fetchMock.mockResolvedValueOnce(json(409, { error_summary: 'path/not_found/..' }));
-    expect(await store.read()).toBeNull();
+  it('Dropbox-API-Arg is ASCII: Arabic names are sent as \\u escapes and still parse back', () => {
+    const header = dropboxArg({ path: '/سفر - 2026-12-08.json' });
+    expect(header).toMatch(/^[\x20-\x7e]+$/);
+    expect(JSON.parse(header)).toEqual({ path: '/سفر - 2026-12-08.json' });
   });
 
-  it('writes with overwrite mode; an auth failure surfaces as 401', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
-    await store.write(SNAP);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://content.dropboxapi.com/2/files/upload');
-    expect(JSON.parse((init.headers as Record<string, string>)['Dropbox-API-Arg'])).toEqual({ path: '/hesba-data.json', mode: 'overwrite', mute: true });
-    expect(init.body).toBe(JSON.stringify(SNAP));
+  it('lists json files of the app folder across pages', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { entries: [{ '.tag': 'file', id: 'id:1', name: 'سفر - 2026-12-08.json', rev: 'r1' }, { '.tag': 'folder', id: 'id:d', name: 'x.json' }], cursor: 'C', has_more: true }))
+      .mockResolvedValueOnce(json(200, { entries: [{ '.tag': 'file', id: 'id:2', name: 'pic.png', rev: 'r2' }], cursor: 'C2', has_more: false }));
+    expect(await files.list()).toEqual([{ id: 'id:1', name: 'سفر - 2026-12-08.json', version: 'r1' }]);
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.dropboxapi.com/2/files/list_folder');
+    expect(JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string)).toEqual({ cursor: 'C' });
+  });
 
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
-    await expect(store.write(SNAP)).rejects.toMatchObject({ status: 401 });
+  it('reads by id, and treats path/not_found as gone', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, SNAP));
+    expect(await files.read({ id: 'id:1', name: 'a.json' })).toEqual(SNAP);
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://content.dropboxapi.com/2/files/download');
+    expect(arg(fetchMock.mock.calls[0]!)).toEqual({ path: 'id:1' });
+    fetchMock.mockResolvedValueOnce(json(409, { error_summary: 'path/not_found/..' }));
+    expect(await files.read({ id: 'id:1', name: 'a.json' })).toBeNull();
+  });
+
+  it('creates new files without overwriting, updates by id, renames and deletes', async () => {
+    const meta = { '.tag': 'file', id: 'id:9', name: 'سفر - 2026-12-08.json', rev: 'r9' };
+    fetchMock
+      .mockResolvedValueOnce(json(200, meta))
+      .mockResolvedValueOnce(json(200, meta))
+      .mockResolvedValueOnce(json(200, { metadata: { ...meta, name: 'b.json' } }))
+      .mockResolvedValueOnce(json(200, {}));
+    expect(await files.create('سفر - 2026-12-08.json', '{}')).toEqual({ id: 'id:9', name: 'سفر - 2026-12-08.json', version: 'r9' });
+    expect(arg(fetchMock.mock.calls[0]!)).toEqual({ path: '/سفر - 2026-12-08.json', mode: 'add', autorename: true, mute: true });
+    await files.update({ id: 'id:9', name: 'x' }, '{"a":1}');
+    expect(arg(fetchMock.mock.calls[1]!)).toEqual({ path: 'id:9', mode: 'overwrite', mute: true });
+    expect((fetchMock.mock.calls[1]![1] as RequestInit).body).toBe('{"a":1}');
+    expect(await files.rename({ id: 'id:9', name: 'x' }, 'b.json')).toMatchObject({ name: 'b.json' });
+    expect(JSON.parse((fetchMock.mock.calls[2]![1] as RequestInit).body as string)).toEqual({ from_path: 'id:9', to_path: '/b.json', autorename: false });
+    await files.remove({ id: 'id:9', name: 'b.json' });
+    expect(fetchMock.mock.calls[3]![0]).toBe('https://api.dropboxapi.com/2/files/delete_v2');
+  });
+
+  it('an old token without files.metadata.read surfaces as 401 (sign in again)', async () => {
+    fetchMock.mockResolvedValueOnce(json(401, { error_summary: 'missing_scope/..' }));
+    await expect(createDropboxStore(async () => 'TOK').read()).rejects.toMatchObject({ status: 401 });
   });
 });
 

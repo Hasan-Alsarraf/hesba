@@ -31,7 +31,10 @@ async function must<T>(p: Promise<T | undefined>, what: string): Promise<T> {
   return v;
 }
 
-const PROTECTED = new Set(['id', 'createdAt', 'rev', 'updatedAt', 'deleted']);
+/** Records deleted this long before their group count as deleted with it (deleteGroup marks all in one transaction). */
+const RESTORE_WINDOW_MS = 60_000;
+
+const PROTECTED =new Set(['id', 'createdAt', 'rev', 'updatedAt', 'deleted']);
 
 // ---- phone ----
 const AR = '٠١٢٣٤٥٦٧٨٩';
@@ -146,6 +149,29 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
         await markAll(db.expenses);
         await markAll(db.settlements);
         await db.groups.put(touch(prev, { ...prev, deleted: true }));
+      });
+      emit();
+    },
+
+    /**
+     * Undoes deleteGroup: brings back the group and the records deleted together with it. Records
+     * the user deleted on their own earlier (an expense removed days before) stay deleted: those
+     * were marked well before the group, while deleteGroup marks everything within one moment.
+     */
+    async restoreGroup(id: Id): Promise<void> {
+      await db.transaction('rw', db.groups, db.members, db.expenses, db.settlements, async () => {
+        const prev = await must(db.groups.get(id), 'group');
+        if (!prev.deleted) return;
+        const since = prev.updatedAt - RESTORE_WINDOW_MS;
+        const unmark = async <T extends Base & { groupId: Id }>(table: Table<T, Id>) => {
+          for (const r of await table.where('groupId').equals(id).toArray()) {
+            if (r.deleted && r.updatedAt >= since) await table.put(touch(r, { ...r, deleted: false }));
+          }
+        };
+        await unmark(db.members);
+        await unmark(db.expenses);
+        await unmark(db.settlements);
+        await db.groups.put(touch(prev, { ...prev, deleted: false }));
       });
       emit();
     },

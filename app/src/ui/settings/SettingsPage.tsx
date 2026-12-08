@@ -5,6 +5,7 @@ import { Tabs } from '../components/Tabs';
 import { AppSection } from '../install/AppSection';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
+import { DeletedTripsSection } from './DeletedTripsSection';
 import { PinSection } from './PinSection';
 import { SyncSection } from './SyncSection';
 import { useSettings } from './useSettings';
@@ -41,6 +42,9 @@ export function SettingsPage() {
         </StaggerItem>
         <StaggerItem>
           <SyncSection />
+        </StaggerItem>
+        <StaggerItem>
+          <DeletedTripsSection />
         </StaggerItem>
         <StaggerItem>
           <PinSection />

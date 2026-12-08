@@ -129,7 +129,7 @@ test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gon
 
   await del.click();
   const dialog = page.getByRole('dialog', { name: 'حذف المجموعة' });
-  await expect(dialog).toContainText('لا يمكن التراجع');
+  await expect(dialog).toContainText('الرحلات المحذوفة');
   await expect(dialog).toContainText('«سفر»');
   await dialog.getByRole('button', { name: 'نعم، احذف المجموعة' }).click();
   await expect(page.getByRole('link', { name: /سفر/ })).toHaveCount(0);
@@ -138,6 +138,29 @@ test('swipe a group card right (Arabic) to reveal delete, confirm, and it is gon
   // A plain tap still opens a group.
   await page.getByRole('link', { name: /ديوانية/ }).click();
   await expect(page.getByRole('heading', { name: 'ديوانية' })).toBeVisible();
+});
+
+test('a deleted trip comes back from Settings, members and expenses included', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    const g = await repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    const m = await repo.addMember(g.id, { name: 'أحمد' }, 'now');
+    await repo.saveExpense({ groupId: g.id, payerId: m.id, amountMinor: 45000, description: 'فندق', category: 'lodging', occurredAt: Date.now(), forAll: true, participantIds: [m.id] });
+    await repo.deleteGroup(g.id);
+  });
+  await page.goto('./#/settings');
+  const row = page.getByTestId('deleted-trip');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('سفر');
+  await row.getByRole('button', { name: 'استرجاع' }).click();
+  await expect(page.getByText('تم استرجاع رحلة «سفر»')).toBeVisible();
+  await expect(page.getByTestId('deleted-empty')).toBeVisible();
+
+  await page.goto('./');
+  await page.getByRole('link', { name: /سفر/ }).click();
+  await expect(page.getByRole('heading', { name: 'سفر' })).toBeVisible();
+  await expect(page.getByText('فندق')).toBeVisible();
 });
 
 test('the contacts button fills the number (and an empty name) from the picked contact', async ({ page }) => {
