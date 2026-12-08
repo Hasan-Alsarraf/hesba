@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { PlusIcon } from './icons';
 
 interface FabProps {
@@ -9,9 +10,14 @@ interface FabProps {
   icon?: ReactNode;
 }
 
-/** Floating action button, bottom inline-end. Rotates 90° while pressed (disabled with reduced motion). */
+/**
+ * Floating action button, bottom inline-end. Rotates 90° while pressed (disabled with reduced motion).
+ * Rendered into <body>: the page transition animates `transform` on <main>, and a transformed
+ * ancestor turns `position: fixed` into "fixed to that ancestor", so inside the page the button
+ * would sit below the content and then jump to the screen corner when the animation ends.
+ */
 export function Fab({ label, onClick, icon }: FabProps) {
-  return (
+  return createPortal(
     <motion.button
       type="button"
       aria-label={label}
@@ -26,6 +32,7 @@ export function Fab({ label, onClick, icon }: FabProps) {
       style={{ bottom: 'calc(1.25rem + var(--safe-bottom))' }}
     >
       {icon ?? <PlusIcon size={28} strokeWidth={2.4} />}
-    </motion.button>
+    </motion.button>,
+    document.body,
   );
 }

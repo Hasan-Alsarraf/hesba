@@ -4019,6 +4019,7 @@ export function Card({ interactive = false, tone = 'default', className = '', ..
 ```tsx
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { PlusIcon } from './icons';
 
 interface FabProps {
@@ -4028,9 +4029,14 @@ interface FabProps {
   icon?: ReactNode;
 }
 
-/** Floating action button, bottom inline-end. Rotates 90° while pressed (disabled with reduced motion). */
+/**
+ * Floating action button, bottom inline-end. Rotates 90° while pressed (disabled with reduced motion).
+ * Rendered into <body>: the page transition animates `transform` on <main>, and a transformed
+ * ancestor turns `position: fixed` into "fixed to that ancestor", so inside the page the button
+ * would sit below the content and then jump to the screen corner when the animation ends.
+ */
 export function Fab({ label, onClick, icon }: FabProps) {
-  return (
+  return createPortal(
     <motion.button
       type="button"
       aria-label={label}
@@ -4045,7 +4051,8 @@ export function Fab({ label, onClick, icon }: FabProps) {
       style={{ bottom: 'calc(1.25rem + var(--safe-bottom))' }}
     >
       {icon ?? <PlusIcon size={28} strokeWidth={2.4} />}
-    </motion.button>
+    </motion.button>,
+    document.body,
   );
 }
 
@@ -10416,6 +10423,27 @@ test('the contacts button fills the number (and an empty name) from the picked c
   await expect(page.getByTestId('member-row')).toContainText('+96566604341');
   const [m] = await page.evaluate(async (id) => await window.__hesba.listMembers(id), gid);
   expect(m.phone).toBe('+96566604341');
+});
+
+test('the + button stays in the screen corner while pages animate (no jump on return)', async ({ page }) => {
+  await page.goto('./#/settings');
+  await expect(page.getByRole('heading', { name: 'الإعدادات' })).toBeVisible();
+  // Go home and sample the button position on every frame of the page transition.
+  const bottoms = await page.evaluate(async () => {
+    location.hash = '#/';
+    const seen: number[] = [];
+    const t0 = performance.now();
+    while (performance.now() - t0 < 900) {
+      await new Promise(requestAnimationFrame);
+      const b = document.querySelector('button[aria-label="مجموعة جديدة"]');
+      if (b) seen.push(Math.round(innerHeight - b.getBoundingClientRect().bottom));
+    }
+    return seen;
+  });
+  expect(bottoms.length).toBeGreaterThan(5);
+  // Only the scale-in animation moves the edge (~14px); the old bug jumped ~100px.
+  expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(20);
+  expect(Math.max(...bottoms)).toBeLessThan(60);
 });
 
 ```

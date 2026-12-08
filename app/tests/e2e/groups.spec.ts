@@ -161,3 +161,24 @@ test('the contacts button fills the number (and an empty name) from the picked c
   const [m] = await page.evaluate(async (id) => await window.__hesba.listMembers(id), gid);
   expect(m.phone).toBe('+96566604341');
 });
+
+test('the + button stays in the screen corner while pages animate (no jump on return)', async ({ page }) => {
+  await page.goto('./#/settings');
+  await expect(page.getByRole('heading', { name: 'الإعدادات' })).toBeVisible();
+  // Go home and sample the button position on every frame of the page transition.
+  const bottoms = await page.evaluate(async () => {
+    location.hash = '#/';
+    const seen: number[] = [];
+    const t0 = performance.now();
+    while (performance.now() - t0 < 900) {
+      await new Promise(requestAnimationFrame);
+      const b = document.querySelector('button[aria-label="مجموعة جديدة"]');
+      if (b) seen.push(Math.round(innerHeight - b.getBoundingClientRect().bottom));
+    }
+    return seen;
+  });
+  expect(bottoms.length).toBeGreaterThan(5);
+  // Only the scale-in animation moves the edge (~14px); the old bug jumped ~100px.
+  expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(20);
+  expect(Math.max(...bottoms)).toBeLessThan(60);
+});
