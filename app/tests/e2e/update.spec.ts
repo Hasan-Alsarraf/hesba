@@ -24,3 +24,12 @@ test('a new version shows "Update now", waits while a sheet is open, and Update 
   await page.getByTestId('update-now').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __updated?: boolean }).__updated)).toBe(true);
 });
+
+test('settings shows the version and its release day and date (yyyy/mm/dd)', async ({ page }) => {
+  await page.goto('./#/settings');
+  const v = page.getByTestId('app-version');
+  await expect(v).toContainText('V 1.0');
+  await expect(v).toContainText(/صدر في (الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت) \d{4}\/\d{2}\/\d{2}/);
+  await v.scrollIntoViewIfNeeded();
+  await v.screenshot({ path: process.env.VERSION_SHOT ?? 'test-results/version.png' });
+});

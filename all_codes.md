@@ -3221,7 +3221,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "copied": "تم نسخ عنوان البريد",
       "subject": "حسبة: سؤال أو ملاحظة"
     },
-    "released": "صدر في {{date}}",
+    "released": "صدر في",
     "privacy": "سياسة الخصوصية",
     "app": {
       "title": "التطبيق",
@@ -3678,7 +3678,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "copied": "Email address copied",
       "subject": "Hesba: a question or note"
     },
-    "released": "Released {{date}}",
+    "released": "Released",
     "privacy": "Privacy policy",
     "app": {
       "title": "App",
@@ -7753,13 +7753,18 @@ import { useSettings } from './useSettings';
 
 const LANGS: readonly Language[] = ['ar', 'en'];
 
-/** e.g. "الثلاثاء 8 ديسمبر 2026، 1:52 م" (Kuwait time, Latin digits as elsewhere in the app). */
-const releaseDate = (lang: string) => new Date(__BUILD_TIME__).toLocaleString(lang === 'ar' ? 'ar-KW-u-nu-latn' : 'en-GB', {
-  timeZone: 'Asia/Kuwait', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit',
-});
+/** Weekday and yyyy/mm/dd (e.g. الثلاثاء, 2026/12/08), in Kuwait time. */
+const releaseDate = (lang: string) => {
+  const at = new Date(__BUILD_TIME__);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuwait', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(at).map((x) => [x.type, x.value]));
+  const weekday = at.toLocaleDateString(lang === 'ar' ? 'ar' : 'en-GB', { timeZone: 'Asia/Kuwait', weekday: 'long' });
+  return { weekday, date: `${p.year}/${p.month}/${p.day}` };
+};
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
+  const released = releaseDate(i18n.language);
   const { language, theme, setLanguage, setTheme } = useSettings();
 
   return (
@@ -7806,7 +7811,7 @@ export function SettingsPage() {
       </p>
       <div className="mt-3 text-center text-xs text-muted" data-testid="app-version">
         <p className="font-semibold"><bdi dir="ltr">V {__APP_VERSION__}</bdi></p>
-        <p className="mt-0.5">{t('settings.released', { date: releaseDate(i18n.language) })}</p>
+        <p className="mt-0.5">{t('settings.released')} {released.weekday} <bdi dir="ltr">{released.date}</bdi></p>
       </div>
     </>
   );
@@ -11777,6 +11782,15 @@ test('a new version shows "Update now", waits while a sheet is open, and Update 
   await page.evaluate(() => window.__hesba.setUpdateReady(async () => { (window as unknown as { __updated: boolean }).__updated = true; }));
   await page.getByTestId('update-now').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __updated?: boolean }).__updated)).toBe(true);
+});
+
+test('settings shows the version and its release day and date (yyyy/mm/dd)', async ({ page }) => {
+  await page.goto('./#/settings');
+  const v = page.getByTestId('app-version');
+  await expect(v).toContainText('V 1.0');
+  await expect(v).toContainText(/صدر في (الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت) \d{4}\/\d{2}\/\d{2}/);
+  await v.scrollIntoViewIfNeeded();
+  await v.screenshot({ path: process.env.VERSION_SHOT ?? 'test-results/version.png' });
 });
 
 ```
