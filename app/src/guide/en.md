@@ -100,11 +100,11 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Cloud sync:** choose your service: **Google Drive**, **Dropbox** or **OneDrive**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox and OneDrive); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
-- When the session ends (Google about every hour, OneDrive sometimes after a day) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
+- When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 

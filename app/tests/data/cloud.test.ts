@@ -2,7 +2,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDropboxStore } from '../../src/data/cloud/dropbox';
-import { createOneDriveStore } from '../../src/data/cloud/onedrive';
 import { createRedirectAuth, finishRedirect, pkceChallenge, redirectUri } from '../../src/data/cloud/redirectAuth';
 import type { Snapshot } from '../../src/core/merge';
 
@@ -122,32 +121,6 @@ describe('Dropbox store', () => {
 
     fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
     await expect(store.write(SNAP)).rejects.toMatchObject({ status: 401 });
-  });
-});
-
-describe('OneDrive store', () => {
-  const store = createOneDriveStore(async () => 'TOK');
-  const ITEM = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/hesba-data.json';
-
-  it('reads through the pre-signed download URL; 404 means nothing saved yet', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json(200, { '@microsoft.graph.downloadUrl': 'https://dl.example/f' }))
-      .mockResolvedValueOnce(json(200, SNAP));
-    expect(await store.read()).toEqual(SNAP);
-    expect(fetchMock.mock.calls[0][0]).toBe(ITEM);
-    expect(fetchMock.mock.calls[1]).toEqual(['https://dl.example/f']);
-
-    fetchMock.mockResolvedValueOnce(json(404, { error: { code: 'itemNotFound' } }));
-    expect(await store.read()).toBeNull();
-  });
-
-  it('writes with a PUT to the app folder', async () => {
-    fetchMock.mockResolvedValueOnce(json(201, {}));
-    await store.write(SNAP);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe(`${ITEM}:/content`);
-    expect(init.method).toBe('PUT');
-    expect(init.headers).toMatchObject({ Authorization: 'Bearer TOK' });
   });
 });
 

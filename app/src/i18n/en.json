@@ -201,19 +201,6 @@
               "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
-          },
-          "onedrive": {
-            "tagline": "If you have Outlook or Hotmail",
-            "steps": [
-              "Tap “Connect OneDrive” at the bottom of this page.",
-              "You are taken to Microsoft: choose your account, or sign in with Outlook, Hotmail or a Microsoft account.",
-              "A permissions page appears: tap “Accept” or “Yes”.",
-              "You come back to Hesba automatically and see “OneDrive connected”."
-            ],
-            "notes": [
-              "A folder Apps/Hesba is created in OneDrive; the app cannot see any file outside it.",
-              "Microsoft may ask you to sign in again from time to time (usually after a day). The cloud icon at the top then turns red: tap it to sign in."
-            ]
           }
         }
       }

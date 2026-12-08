@@ -14,7 +14,7 @@ loadSettings().catch((err: unknown) => {
   console.error('Failed to load settings', err)
 })
 
-// A "forgot PIN" sign-in with Dropbox/OneDrive comes back here: proving the account removes the PIN.
+// A "forgot PIN" sign-in with Dropbox comes back here: proving the account removes the PIN.
 startSync((r) => { if (r.ok && r.purpose === 'pinReset') void clearPin() })
 
 // Ask the browser not to evict our local data on its own (best effort, silent).

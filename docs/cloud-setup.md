@@ -1,4 +1,4 @@
-# تفعيل المزامنة السحابية للجميع (Google Drive وDropbox وOneDrive)
+# تفعيل المزامنة السحابية للجميع (Google Drive وDropbox)
 
 هذه خطوات يقوم بها **صاحب البرنامج مرة واحدة فقط** (حسن). بعدها يستطيع أي شخص يفتح الرابط أن يربط البرنامج بحسابه هو، وتبقى بيانات كل شخص في حسابه فقط.
 
@@ -52,36 +52,23 @@
    - انسخ **App key** (لا تحتاج App secret).
 5. ملاحظة: التطبيق الجديد في وضع **Development** يسمح حتى 500 مستخدم. عند الحاجة لأكثر اضغط **Apply for production** في نفس الصفحة.
 
-## 3) OneDrive (Microsoft)
-
-1. افتح **https://portal.azure.com** وسجّل الدخول بحساب Microsoft (Outlook/Hotmail يكفي) ← ابحث في الأعلى عن **App registrations** ← **New registration**.
-2. املأ:
-   - Name: `Hesba` (يصبح مجلد المستخدم `Apps/Hesba`).
-   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**.
-   - Redirect URI: اختر **Single-page application (SPA)** ← `https://hasan-alsarraf.github.io/hesba/`
-   - Register.
-3. من صفحة التطبيق انسخ **Application (client) ID**.
-4. **API permissions ← Add a permission ← Microsoft Graph ← Delegated permissions** ← ابحث وفعّل `Files.ReadWrite.AppFolder` و`offline_access` ← Add permissions. (لا تحتاج "Grant admin consent".)
-5. لا تنشئ Client secret؛ البرنامج لا يستخدمه.
-
 ---
 
-## 4) وضع المعرّفات في البرنامج
+## 3) وضع المعرّفات في البرنامج
 
-أرسل لي المعرّفات الثلاثة (أو ما جهز منها) وسأضعها، أو نفّذ بنفسك من PowerShell داخل مجلد `Hesba`:
+أرسل لي المعرّفين (أو ما جهز منها) وسأضعها، أو نفّذ بنفسك من PowerShell داخل مجلد `Hesba`:
 
 ```powershell
 gh variable set VITE_GOOGLE_CLIENT_ID --repo Hasan-Alsarraf/hesba --body "xxxx.apps.googleusercontent.com"
 gh variable set VITE_DROPBOX_CLIENT_ID --repo Hasan-Alsarraf/hesba --body "مفتاح Dropbox"
-gh variable set VITE_ONEDRIVE_CLIENT_ID --repo Hasan-Alsarraf/hesba --body "معرّف Microsoft"
 gh workflow run deploy.yml --repo Hasan-Alsarraf/hesba
 ```
 
 بعد دقيقة من انتهاء النشر تظهر الخدمة مفعّلة في **الإعدادات ← المزامنة والنسخ الاحتياطي**. الخدمة التي لم يُضبط معرّفها تظهر مع عبارة «لم تُفعّل بعد».
 
-## 5) تجربة سريعة بعد التفعيل
+## 4) تجربة سريعة بعد التفعيل
 
 1. افتح البرنامج ← الإعدادات ← اختر الخدمة ← اقرأ الخطوات ← اضغط زر الربط.
 2. بعد الرجوع يجب أن تظهر «تم ربط …» ثم «متزامن».
 3. أضف مصروفاً، وانتظر ثوانٍ، ثم افتح البرنامج على جهاز آخر واربط نفس الخدمة بنفس الحساب: يظهر المصروف.
-4. في Dropbox وOneDrive ستجد الملف `hesba-data.json` داخل `Apps/Hesba`.
+4. في Dropbox ستجد الملف `hesba-data.json` داخل `Apps/Hesba`.

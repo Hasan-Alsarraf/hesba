@@ -39,7 +39,6 @@ jobs:
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_DROPBOX_CLIENT_ID: ${{ vars.VITE_DROPBOX_CLIENT_ID }}
-          VITE_ONEDRIVE_CLIENT_ID: ${{ vars.VITE_ONEDRIVE_CLIENT_ID }}
       # The Drive sign-in test page is served at /hesba/spike/.
       - name: Copy spike page
         working-directory: .
@@ -932,7 +931,6 @@ import {
 import { getSetting, setSetting } from '../repo';
 import { createStore, type RemoteStore, type Subscribable } from '../sync';
 import { createDropboxStore, dropboxAuth, revokeDropbox } from './dropbox';
-import { createOneDriveStore, onedriveAuth } from './onedrive';
 import { finishRedirect, type AuthPurpose, type ProviderId, type RedirectOutcome } from './redirectAuth';
 
 export type { ProviderId, RedirectOutcome } from './redirectAuth';
@@ -942,7 +940,7 @@ export interface CloudProvider {
   /** Brand name shown in the UI (not translated). */
   name: string;
   configured(): boolean;
-  /** True when sign-in leaves the page and comes back (Dropbox, OneDrive); Google uses a popup. */
+  /** True when sign-in leaves the page and comes back (Dropbox); Google uses a popup. */
   redirects: boolean;
   preload(): void;
   /** Interactive sign-in; must run from a tap. Redirecting providers never resolve (the page leaves). */
@@ -978,19 +976,7 @@ const dropbox: CloudProvider = {
   store: createDropboxStore(dropboxAuth.getToken),
 };
 
-const onedrive: CloudProvider = {
-  id: 'onedrive',
-  name: 'OneDrive',
-  configured: onedriveAuth.configured,
-  redirects: true,
-  preload: () => {},
-  signIn: (p) => onedriveAuth.signIn(p),
-  signOut: async () => { onedriveAuth.clear(); },
-  forget: onedriveAuth.clear,
-  store: createOneDriveStore(onedriveAuth.getToken),
-};
-
-export const PROVIDERS: readonly CloudProvider[] = [google, dropbox, onedrive];
+export const PROVIDERS: readonly CloudProvider[] = [google, dropbox];
 export const providerById = (id: ProviderId | null | undefined): CloudProvider | undefined => PROVIDERS.find((p) => p.id === id);
 export const anyProviderConfigured = (): boolean => PROVIDERS.some((p) => p.configured());
 
@@ -1044,9 +1030,9 @@ export function forgetAllTokens(): void {
 const outcome = createStore<RedirectOutcome | null>(null);
 export const redirectOutcome$: Subscribable<RedirectOutcome | null> & { set(v: RedirectOutcome | null): void } = outcome;
 
-/** Call once at start-up, before syncing: completes a Dropbox/OneDrive sign-in that just returned. */
+/** Call once at start-up, before syncing: completes a Dropbox sign-in that just returned. */
 export async function completeCloudRedirect(): Promise<RedirectOutcome | null> {
-  const r = await finishRedirect([dropboxAuth, onedriveAuth]);
+  const r = await finishRedirect([dropboxAuth]);
   if (r?.ok && r.purpose === 'connect') {
     const prev = providerById(active.get() ?? (await loadActiveProvider()));
     if (prev && prev.id !== r.provider) await prev.signOut().catch(() => {});
@@ -1062,73 +1048,20 @@ export async function completeCloudRedirect(): Promise<RedirectOutcome | null> {
 
 
 ================================================================================
-app/src/data/cloud/onedrive.ts
-================================================================================
-import type { Snapshot } from '../../core/merge';
-import { RemoteError, type RemoteStore } from '../sync';
-import { DATA_FILE } from './dropbox';
-import { createRedirectAuth } from './redirectAuth';
-
-/**
- * OneDrive through Microsoft Graph, "App folder" only (Files.ReadWrite.AppFolder): the app sees
- * just OneDrive/Apps/<app name>/. Works with personal Microsoft accounts and work/school accounts.
- * The app registration must list the redirect URI under the "Single-page application" platform.
- */
-export const onedriveAuth = createRedirectAuth({
-  id: 'onedrive',
-  clientId: () => import.meta.env.VITE_ONEDRIVE_CLIENT_ID ?? '',
-  authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
-  tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-  scope: 'Files.ReadWrite.AppFolder offline_access',
-  authorizeParams: { response_mode: 'query', prompt: 'select_account' },
-  scopeOnToken: true,
-});
-
-const ITEM = `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${DATA_FILE}`;
-
-export function createOneDriveStore(getToken: () => Promise<string>): RemoteStore {
-  const authed = async (url: string, init: RequestInit = {}) =>
-    fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${await getToken()}` } });
-
-  return {
-    async read() {
-      // Metadata first: it carries a short-lived, pre-signed download URL (no auth header needed).
-      const meta = await authed(ITEM);
-      if (meta.status === 404) return null;
-      if (!meta.ok) throw new RemoteError(meta.status);
-      const url = ((await meta.json()) as { '@microsoft.graph.downloadUrl'?: string })['@microsoft.graph.downloadUrl'];
-      if (!url) throw new RemoteError(502, 'no download url');
-      const res = await fetch(url);
-      if (!res.ok) throw new RemoteError(res.status);
-      return (await res.json()) as Snapshot;
-    },
-    async write(s) {
-      const res = await authed(`${ITEM}:/content`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(s),
-      });
-      if (!res.ok) throw new RemoteError(res.status);
-    },
-  };
-}
-
-
-================================================================================
 app/src/data/cloud/redirectAuth.ts
 ================================================================================
 import { RemoteError } from '../sync';
 
 /**
  * OAuth 2.0 authorization code + PKCE with a full-page redirect, for public clients with no secret
- * (Dropbox, Microsoft). The page leaves for the provider's sign-in and comes back to the app's base
+ * (Dropbox). The page leaves for the provider's sign-in and comes back to the app's base
  * URL with ?code=…&state=…; finishRedirect() then swaps the code for tokens.
  *
  * Tokens (access + refresh) live in localStorage, like the Google token: iOS clears sessionStorage
  * when it kills the home-screen app.
  */
 
-export type ProviderId = 'google' | 'dropbox' | 'onedrive';
+export type ProviderId = 'google' | 'dropbox';
 export type AuthPurpose = 'connect' | 'pinReset';
 
 export interface RedirectAuthConfig {
@@ -1139,8 +1072,6 @@ export interface RedirectAuthConfig {
   scope: string;
   /** Extra query parameters for the authorize URL. */
   authorizeParams?: Record<string, string>;
-  /** Send `scope` with token requests too (Microsoft wants it). */
-  scopeOnToken?: boolean;
 }
 
 interface StoredTokens { access: string; exp: number; refresh?: string }
@@ -1188,7 +1119,6 @@ export function createRedirectAuth(cfg: RedirectAuthConfig) {
 
   async function tokenRequest(params: Record<string, string>): Promise<TokenResponse & { status: number }> {
     const body = new URLSearchParams({ client_id: cfg.clientId(), ...params });
-    if (cfg.scopeOnToken) body.set('scope', cfg.scope);
     const res = await fetch(cfg.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -2038,7 +1968,7 @@ export const syncNow = (): Promise<void> => sync.syncNow();
 
 /**
  * Wires the automatic triggers: app open, debounced local changes, network return. First finishes
- * a Dropbox/OneDrive sign-in that just came back (onRedirect gets its outcome). Returns a cleanup.
+ * a Dropbox sign-in that just came back (onRedirect gets its outcome). Returns a cleanup.
  */
 export function startSync(onRedirect?: (r: RedirectOutcome) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -2442,11 +2372,11 @@ app/src/guide/ar.md
 
 من **الإعدادات** ثم **المزامنة والنسخ الاحتياطي**.
 
-**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox** أو **OneDrive**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج ملفاً واحداً في مجلد خاص به داخل حسابك أنت (مخفي في Google Drive، وApps/Hesba في Dropbox وOneDrive)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
+**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج ملفاً واحداً في مجلد خاص به داخل حسابك أنت (مخفي في Google Drive، وApps/Hesba في Dropbox)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
 
 - **الدمج سجلاً بسجل:** يؤخذ من كل سجل الأحدث تعديلاً، فلا تُستبدل بيانات أحدث بأقدم، حتى لو عدّلت على جهازين بلا إنترنت. والمحذوف لا يعود.
 - بلا إنترنت: كل شيء يعمل، والمزامنة تنتظر.
-- إذا انتهت الجلسة (Google كل ساعة تقريباً، وOneDrive أحياناً بعد يوم) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
+- إذا انتهت الجلسة (في Google كل ساعة تقريباً) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
 - إذا مسحت بيانات المتصفح أو غيّرت جهازك، اربط نفس الخدمة بالحساب نفسه فتعود بياناتك.
 - لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
@@ -2599,11 +2529,11 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Cloud sync:** choose your service: **Google Drive**, **Dropbox** or **OneDrive**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox and OneDrive); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
-- When the session ends (Google about every hour, OneDrive sometimes after a day) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
+- When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
@@ -2917,19 +2847,6 @@ app/src/i18n/ar.json
             "notes": [
               "يُنشئ Dropbox مجلداً باسم Apps/Hesba، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
               "يبقى الربط فعّالاً، ولا تحتاج لتسجيل الدخول مرة أخرى على نفس الجهاز."
-            ]
-          },
-          "onedrive": {
-            "tagline": "لمن لديه بريد Outlook أو Hotmail",
-            "steps": [
-              "اضغط زر «ربط OneDrive» في أسفل هذه الصفحة.",
-              "تنتقل إلى صفحة Microsoft: اختر حسابك، أو سجّل الدخول ببريد Outlook أو Hotmail أو حساب Microsoft.",
-              "تظهر صفحة الأذونات: اضغط «Accept» (قبول) أو «Yes».",
-              "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط OneDrive»."
-            ],
-            "notes": [
-              "يُنشأ مجلد Apps/Hesba داخل OneDrive، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
-              "قد تطلب Microsoft إعادة تسجيل الدخول من وقت لآخر (عادة بعد يوم). عندها تصبح أيقونة السحابة في الأعلى حمراء: اضغطها لتسجيل الدخول."
             ]
           }
         }
@@ -3302,19 +3219,6 @@ app/src/i18n/en.json
               "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
-          },
-          "onedrive": {
-            "tagline": "If you have Outlook or Hotmail",
-            "steps": [
-              "Tap “Connect OneDrive” at the bottom of this page.",
-              "You are taken to Microsoft: choose your account, or sign in with Outlook, Hotmail or a Microsoft account.",
-              "A permissions page appears: tap “Accept” or “Yes”.",
-              "You come back to Hesba automatically and see “OneDrive connected”."
-            ],
-            "notes": [
-              "A folder Apps/Hesba is created in OneDrive; the app cannot see any file outside it.",
-              "Microsoft may ask you to sign in again from time to time (usually after a day). The cloud icon at the top then turns red: tap it to sign in."
-            ]
           }
         }
       }
@@ -3514,7 +3418,7 @@ loadSettings().catch((err: unknown) => {
   console.error('Failed to load settings', err)
 })
 
-// A "forgot PIN" sign-in with Dropbox/OneDrive comes back here: proving the account removes the PIN.
+// A "forgot PIN" sign-in with Dropbox comes back here: proving the account removes the PIN.
 startSync((r) => { if (r.ok && r.purpose === 'pinReset') void clearPin() })
 
 // Ask the browser not to evict our local data on its own (best effort, silent).
@@ -4170,7 +4074,7 @@ const BADGE = 'grid size-10 place-items-center rounded-full border border-line b
 /**
  * Small cloud icon in the top bar showing the sync state. Hidden when sync is not in use.
  * When the cloud session has ended it becomes a button: the tap is the user gesture a sign-in
- * popup needs (Google), or starts the sign-in redirect (Dropbox, OneDrive); sync resumes right after.
+ * popup needs (Google), or starts the sign-in redirect (Dropbox); sync resumes right after.
  */
 export function SyncBadge() {
   const { t } = useTranslation();
@@ -4190,7 +4094,7 @@ export function SyncBadge() {
       if (busy) return;
       setBusy(true);
       try {
-        await provider.signIn('connect'); // Dropbox/OneDrive leave the page and come back signed in
+        await provider.signIn('connect'); // Dropbox leaves the page and come back signed in
         void syncNow();
       } catch {
         toast.show({ message: t('settings.sync.signInFailed') });
@@ -5513,7 +5417,7 @@ function ForgotPin({ lang, onBack }: { lang: Lang; onBack: () => void }) {
     setFailed(false);
     try {
       if (!viaCloud) return;
-      // Dropbox/OneDrive leave the page here; the PIN is cleared when they come back (see main.tsx).
+      // Dropbox leaves the page here; the PIN is cleared when they come back (see main.tsx).
       await viaCloud.signIn('pinReset');
       await clearPin();
     } catch {
@@ -6811,7 +6715,7 @@ export function SyncSection() {
     return () => { alive = false; };
   }, [state]);
 
-  // A Dropbox/OneDrive sign-in that just came back: say how it went, once.
+  // A Dropbox sign-in that just came back: say how it went, once.
   useEffect(() => {
     if (!outcome) return;
     const service = providerById(outcome.provider)?.name ?? '';
@@ -7559,8 +7463,6 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_CLIENT_ID?: string;
   /** Dropbox "App key" (not a secret). Empty/unset hides Dropbox. */
   readonly VITE_DROPBOX_CLIENT_ID?: string;
-  /** Microsoft Entra "Application (client) ID" for OneDrive (not a secret). Empty/unset hides OneDrive. */
-  readonly VITE_ONEDRIVE_CLIENT_ID?: string;
 }
 
 interface ImportMeta {
@@ -8212,7 +8114,6 @@ app/tests/data/cloud.test.ts
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDropboxStore } from '../../src/data/cloud/dropbox';
-import { createOneDriveStore } from '../../src/data/cloud/onedrive';
 import { createRedirectAuth, finishRedirect, pkceChallenge, redirectUri } from '../../src/data/cloud/redirectAuth';
 import type { Snapshot } from '../../src/core/merge';
 
@@ -8332,32 +8233,6 @@ describe('Dropbox store', () => {
 
     fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
     await expect(store.write(SNAP)).rejects.toMatchObject({ status: 401 });
-  });
-});
-
-describe('OneDrive store', () => {
-  const store = createOneDriveStore(async () => 'TOK');
-  const ITEM = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/hesba-data.json';
-
-  it('reads through the pre-signed download URL; 404 means nothing saved yet', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json(200, { '@microsoft.graph.downloadUrl': 'https://dl.example/f' }))
-      .mockResolvedValueOnce(json(200, SNAP));
-    expect(await store.read()).toEqual(SNAP);
-    expect(fetchMock.mock.calls[0][0]).toBe(ITEM);
-    expect(fetchMock.mock.calls[1]).toEqual(['https://dl.example/f']);
-
-    fetchMock.mockResolvedValueOnce(json(404, { error: { code: 'itemNotFound' } }));
-    expect(await store.read()).toBeNull();
-  });
-
-  it('writes with a PUT to the app folder', async () => {
-    fetchMock.mockResolvedValueOnce(json(201, {}));
-    await store.write(SNAP);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe(`${ITEM}:/content`);
-    expect(init.method).toBe('PUT');
-    expect(init.headers).toMatchObject({ Authorization: 'Bearer TOK' });
   });
 });
 
@@ -9148,7 +9023,7 @@ test('backup export then import into a fresh browser context restores the data (
 
 test('settings lists the three cloud services, each with a step-by-step guide', async ({ page }) => {
   await page.goto('./#/settings');
-  for (const name of ['Google Drive', 'Dropbox', 'OneDrive']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+  for (const name of ['Google Drive', 'Dropbox']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
 
   await page.getByTestId('cloud-dropbox').click();
   const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });

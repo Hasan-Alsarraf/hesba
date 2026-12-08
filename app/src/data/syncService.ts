@@ -30,7 +30,7 @@ export const syncNow = (): Promise<void> => sync.syncNow();
 
 /**
  * Wires the automatic triggers: app open, debounced local changes, network return. First finishes
- * a Dropbox/OneDrive sign-in that just came back (onRedirect gets its outcome). Returns a cleanup.
+ * a Dropbox sign-in that just came back (onRedirect gets its outcome). Returns a cleanup.
  */
 export function startSync(onRedirect?: (r: RedirectOutcome) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;

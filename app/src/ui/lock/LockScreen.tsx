@@ -141,7 +141,7 @@ function ForgotPin({ lang, onBack }: { lang: Lang; onBack: () => void }) {
     setFailed(false);
     try {
       if (!viaCloud) return;
-      // Dropbox/OneDrive leave the page here; the PIN is cleared when they come back (see main.tsx).
+      // Dropbox leaves the page here; the PIN is cleared when they come back (see main.tsx).
       await viaCloud.signIn('pinReset');
       await clearPin();
     } catch {

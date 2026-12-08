@@ -53,7 +53,7 @@ test('backup export then import into a fresh browser context restores the data (
 
 test('settings lists the three cloud services, each with a step-by-step guide', async ({ page }) => {
   await page.goto('./#/settings');
-  for (const name of ['Google Drive', 'Dropbox', 'OneDrive']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+  for (const name of ['Google Drive', 'Dropbox']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
 
   await page.getByTestId('cloud-dropbox').click();
   const sheet = page.getByRole('dialog', { name: 'ربط Dropbox' });

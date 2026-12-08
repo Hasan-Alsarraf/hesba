@@ -35,7 +35,7 @@ export function SyncSection() {
     return () => { alive = false; };
   }, [state]);
 
-  // A Dropbox/OneDrive sign-in that just came back: say how it went, once.
+  // A Dropbox sign-in that just came back: say how it went, once.
   useEffect(() => {
     if (!outcome) return;
     const service = providerById(outcome.provider)?.name ?? '';

@@ -5,7 +5,6 @@ import {
 import { getSetting, setSetting } from '../repo';
 import { createStore, type RemoteStore, type Subscribable } from '../sync';
 import { createDropboxStore, dropboxAuth, revokeDropbox } from './dropbox';
-import { createOneDriveStore, onedriveAuth } from './onedrive';
 import { finishRedirect, type AuthPurpose, type ProviderId, type RedirectOutcome } from './redirectAuth';
 
 export type { ProviderId, RedirectOutcome } from './redirectAuth';
@@ -15,7 +14,7 @@ export interface CloudProvider {
   /** Brand name shown in the UI (not translated). */
   name: string;
   configured(): boolean;
-  /** True when sign-in leaves the page and comes back (Dropbox, OneDrive); Google uses a popup. */
+  /** True when sign-in leaves the page and comes back (Dropbox); Google uses a popup. */
   redirects: boolean;
   preload(): void;
   /** Interactive sign-in; must run from a tap. Redirecting providers never resolve (the page leaves). */
@@ -51,19 +50,7 @@ const dropbox: CloudProvider = {
   store: createDropboxStore(dropboxAuth.getToken),
 };
 
-const onedrive: CloudProvider = {
-  id: 'onedrive',
-  name: 'OneDrive',
-  configured: onedriveAuth.configured,
-  redirects: true,
-  preload: () => {},
-  signIn: (p) => onedriveAuth.signIn(p),
-  signOut: async () => { onedriveAuth.clear(); },
-  forget: onedriveAuth.clear,
-  store: createOneDriveStore(onedriveAuth.getToken),
-};
-
-export const PROVIDERS: readonly CloudProvider[] = [google, dropbox, onedrive];
+export const PROVIDERS: readonly CloudProvider[] = [google, dropbox];
 export const providerById = (id: ProviderId | null | undefined): CloudProvider | undefined => PROVIDERS.find((p) => p.id === id);
 export const anyProviderConfigured = (): boolean => PROVIDERS.some((p) => p.configured());
 
@@ -117,9 +104,9 @@ export function forgetAllTokens(): void {
 const outcome = createStore<RedirectOutcome | null>(null);
 export const redirectOutcome$: Subscribable<RedirectOutcome | null> & { set(v: RedirectOutcome | null): void } = outcome;
 
-/** Call once at start-up, before syncing: completes a Dropbox/OneDrive sign-in that just returned. */
+/** Call once at start-up, before syncing: completes a Dropbox sign-in that just returned. */
 export async function completeCloudRedirect(): Promise<RedirectOutcome | null> {
-  const r = await finishRedirect([dropboxAuth, onedriveAuth]);
+  const r = await finishRedirect([dropboxAuth]);
   if (r?.ok && r.purpose === 'connect') {
     const prev = providerById(active.get() ?? (await loadActiveProvider()));
     if (prev && prev.id !== r.provider) await prev.signOut().catch(() => {});

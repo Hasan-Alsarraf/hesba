@@ -20,7 +20,7 @@ const BADGE = 'grid size-10 place-items-center rounded-full border border-line b
 /**
  * Small cloud icon in the top bar showing the sync state. Hidden when sync is not in use.
  * When the cloud session has ended it becomes a button: the tap is the user gesture a sign-in
- * popup needs (Google), or starts the sign-in redirect (Dropbox, OneDrive); sync resumes right after.
+ * popup needs (Google), or starts the sign-in redirect (Dropbox); sync resumes right after.
  */
 export function SyncBadge() {
   const { t } = useTranslation();
@@ -40,7 +40,7 @@ export function SyncBadge() {
       if (busy) return;
       setBusy(true);
       try {
-        await provider.signIn('connect'); // Dropbox/OneDrive leave the page and come back signed in
+        await provider.signIn('connect'); // Dropbox leaves the page and come back signed in
         void syncNow();
       } catch {
         toast.show({ message: t('settings.sync.signInFailed') });

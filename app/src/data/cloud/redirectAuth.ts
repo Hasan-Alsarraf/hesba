@@ -2,14 +2,14 @@ import { RemoteError } from '../sync';
 
 /**
  * OAuth 2.0 authorization code + PKCE with a full-page redirect, for public clients with no secret
- * (Dropbox, Microsoft). The page leaves for the provider's sign-in and comes back to the app's base
+ * (Dropbox). The page leaves for the provider's sign-in and comes back to the app's base
  * URL with ?code=…&state=…; finishRedirect() then swaps the code for tokens.
  *
  * Tokens (access + refresh) live in localStorage, like the Google token: iOS clears sessionStorage
  * when it kills the home-screen app.
  */
 
-export type ProviderId = 'google' | 'dropbox' | 'onedrive';
+export type ProviderId = 'google' | 'dropbox';
 export type AuthPurpose = 'connect' | 'pinReset';
 
 export interface RedirectAuthConfig {
@@ -20,8 +20,6 @@ export interface RedirectAuthConfig {
   scope: string;
   /** Extra query parameters for the authorize URL. */
   authorizeParams?: Record<string, string>;
-  /** Send `scope` with token requests too (Microsoft wants it). */
-  scopeOnToken?: boolean;
 }
 
 interface StoredTokens { access: string; exp: number; refresh?: string }
@@ -69,7 +67,6 @@ export function createRedirectAuth(cfg: RedirectAuthConfig) {
 
   async function tokenRequest(params: Record<string, string>): Promise<TokenResponse & { status: number }> {
     const body = new URLSearchParams({ client_id: cfg.clientId(), ...params });
-    if (cfg.scopeOnToken) body.set('scope', cfg.scope);
     const res = await fetch(cfg.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
