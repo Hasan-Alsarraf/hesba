@@ -5,6 +5,7 @@ import { Tabs } from '../components/Tabs';
 import { AppSection } from '../install/AppSection';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
+import { ContactSection } from './ContactSection';
 import { DeletedTripsSection } from './DeletedTripsSection';
 import { PinSection } from './PinSection';
 import { SyncSection } from './SyncSection';
@@ -48,6 +49,9 @@ export function SettingsPage() {
         </StaggerItem>
         <StaggerItem>
           <PinSection />
+        </StaggerItem>
+        <StaggerItem>
+          <ContactSection />
         </StaggerItem>
       </StaggerList>
       <p className="mt-6 text-center text-sm">

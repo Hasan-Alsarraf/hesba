@@ -171,4 +171,4 @@ Connect the same cloud service with the same account in **Settings** and your da
 Automatically. When you open the app it checks for a new version and downloads it in the background, then **A new version of Hesba is ready** shows at the top. Tap **Update now** to reload in a second, or **Later** and the new version starts the next time you open the app. Updating never touches your data, and the message waits while you are entering an expense so nothing you type is lost.
 
 ### How do I contact you?
-For questions and feedback, email hsnalsarraf@hotmail.com.
+For questions and feedback, email hsnalsarraf@hotmail.com, or in **Settings → Contact** tap **Email us**.

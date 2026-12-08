@@ -94,3 +94,16 @@ test('settings lists the cloud services, each with a step-by-step guide', async 
   await page.getByTestId('cloud-google').click();
   await expect(page.getByRole('dialog', { name: 'ربط Google Drive' })).toContainText('خيارات متقدمة');
 });
+
+test('settings has a contact card: email link with a subject, and copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('./#/settings');
+  const mail = page.getByTestId('contact-email');
+  await expect(mail).toContainText('hsnalsarraf@hotmail.com');
+  const href = await mail.getAttribute('href');
+  expect(href).toMatch(/^mailto:hsnalsarraf@hotmail\.com\?subject=/);
+  expect(decodeURIComponent(href!.split('subject=')[1]!)).toBe('حسبة: سؤال أو ملاحظة');
+  await page.getByTestId('contact-copy').click();
+  await expect(page.getByText('تم نسخ عنوان البريد')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('hsnalsarraf@hotmail.com');
+});
