@@ -59,6 +59,9 @@ export function SettingsPage() {
           {t('settings.privacy')}
         </a>
       </p>
+      <p className="mt-2 text-center text-xs text-muted" data-testid="app-version">
+        {t('settings.version', { version: __APP_VERSION__ })}
+      </p>
     </>
   );
 }

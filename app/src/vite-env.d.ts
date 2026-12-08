@@ -10,3 +10,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Build time in Kuwait, e.g. "2026.12.08-1352" (vite.config.ts). */
+declare const __APP_VERSION__: string;

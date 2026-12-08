@@ -3221,6 +3221,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "copied": "تم نسخ عنوان البريد",
       "subject": "حسبة: سؤال أو ملاحظة"
     },
+    "version": "حسبة · الإصدار {{version}}",
     "privacy": "سياسة الخصوصية",
     "app": {
       "title": "التطبيق",
@@ -3677,6 +3678,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "copied": "Email address copied",
       "subject": "Hesba: a question or note"
     },
+    "version": "Hesba · version {{version}}",
     "privacy": "Privacy policy",
     "app": {
       "title": "App",
@@ -7797,6 +7799,9 @@ export function SettingsPage() {
           {t('settings.privacy')}
         </a>
       </p>
+      <p className="mt-2 text-center text-xs text-muted" data-testid="app-version">
+        {t('settings.version', { version: __APP_VERSION__ })}
+      </p>
     </>
   );
 }
@@ -8635,25 +8640,37 @@ export function UpdateBanner() {
 import { registerSW } from 'virtual:pwa-register';
 import { setUpdateReady, UPDATE_CHECK_MS } from './updateState';
 
+/** Checks closer together than this are skipped (iOS can fire focus, pageshow and visibilitychange together). */
+const MIN_GAP_MS = 15_000;
+
 /**
- * Registers the service worker and looks for a new version when the app comes back to the screen
- * and every hour while it stays open: an installed app on iPhone can live in the background for
- * days and would otherwise only check when fully restarted. A found version downloads quietly and
- * waits; the banner asks before switching, so nothing being typed is lost.
+ * Registers the service worker and asks the site for a new version right at start, whenever the
+ * app comes back to the screen (iPhone keeps an installed app frozen in the background and resumes
+ * it without reloading), when the connection returns, and hourly while it stays open. A found
+ * version downloads quietly; once it is ready the banner appears (also at the next start if the
+ * app was closed first), and the switch happens only when the user taps "Update now".
  */
 export function startUpdateChecks(): void {
   if (!('serviceWorker' in navigator)) return;
   const update = registerSW({
+    immediate: true,
     onNeedRefresh() {
       setUpdateReady(() => update(true));
     },
     onRegisteredSW(_url, reg) {
       if (!reg) return;
+      let last = 0;
       const check = () => {
-        if (navigator.onLine && !reg.installing) void reg.update().catch(() => { /* offline or the site is down: try later */ });
+        if (!navigator.onLine || reg.installing || Date.now() - last < MIN_GAP_MS) return;
+        last = Date.now();
+        void reg.update().catch(() => { /* offline or the site is down: try later */ });
       };
+      check();
       window.setInterval(check, UPDATE_CHECK_MS);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      window.addEventListener('pageshow', check);
+      window.addEventListener('focus', check);
+      window.addEventListener('online', check);
     },
   });
 }
@@ -8759,6 +8776,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Build time in Kuwait, e.g. "2026.12.08-1352" (vite.config.ts). */
+declare const __APP_VERSION__: string;
 
 ```
 
@@ -12462,9 +12482,18 @@ import { defineConfig } from 'vitest/config'
 
 const isVitest = Boolean(process.env.VITEST)
 
+/** Version shown in Settings: the build time in Kuwait, e.g. "2026.12.08-1352". */
+const APP_VERSION = (() => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kuwait', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date()).map((x) => [x.type, x.value]))
+  return `${p.year}.${p.month}.${p.day}-${p.hour}${p.minute}`
+})()
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/hesba/',
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   build: {
     rolldownOptions: {
       output: {
