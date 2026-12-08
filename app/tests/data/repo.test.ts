@@ -111,6 +111,26 @@ describe('restoreGroup', () => {
     expect((await listExpenses(g.id)).map((e) => e.id)).toEqual([kept.id]);
   });
 
+  it('importing a backup brings its trips back, whether deleted here later or already deleted in the file', async () => {
+    const g = await repo.createGroup(G);
+    const m = await repo.addMember(g.id, { name: 'A' }, 'now');
+    await repo.saveExpense(exp(g.id, m.id, [m.id]));
+    const before = await repo.exportSnapshot(); // the trip, alive
+    await repo.deleteGroup(g.id);
+    const afterDelete = await repo.exportSnapshot(); // the trip, deleted (like hesba-deleted.json)
+    const other = await repo.createGroup({ ...G, name: 'Other' });
+
+    expect((await repo.importBackup(before)).map((x) => x.id)).toEqual([g.id]);
+    expect((await listGroups()).map((x) => x.id).sort()).toEqual([g.id, other.id].sort());
+    expect(await listExpenses(g.id)).toHaveLength(1);
+
+    await repo.deleteGroup(g.id);
+    expect((await repo.importBackup(afterDelete)).map((x) => x.id)).toEqual([g.id]);
+    expect(await listMembers(g.id)).toHaveLength(1);
+    // Nothing deleted in the file: a plain merge, nothing to report.
+    expect(await repo.importBackup(afterDelete)).toEqual([]);
+  });
+
   it('does nothing to a trip that is not deleted', async () => {
     const g = await repo.createGroup(G);
     await repo.restoreGroup(g.id);

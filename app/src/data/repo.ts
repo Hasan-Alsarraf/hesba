@@ -176,6 +176,24 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
       emit();
     },
 
+    /**
+     * "Import backup": the user picked this file to get its trips back. Merges it like a sync, then
+     * restores every trip of the file that is still deleted here (deleted after the file was made,
+     * or already deleted inside the file). Returns the restored trips, so the UI can offer Undo.
+     */
+    async importBackup(s: Snapshot): Promise<Group[]> {
+      await api.importSnapshot(s);
+      const restored: Group[] = [];
+      for (const id of new Set(s.groups.map((g) => g.id))) {
+        const g = await db.groups.get(id);
+        if (g?.deleted) {
+          await api.restoreGroup(id);
+          restored.push(g);
+        }
+      }
+      return restored;
+    },
+
     async addMember(groupId: Id, input: { name: string; phone?: string }, mode: 'now' | 'fromStart'): Promise<Member> {
       const member = await db.transaction('rw', db.groups, db.members, db.expenses, async () => {
         await must(db.groups.get(groupId), 'group');

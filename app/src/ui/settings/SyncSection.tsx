@@ -81,8 +81,17 @@ export function SyncSection() {
     try {
       const snap = parseBackup(await file.text());
       if (!snap) { toast.show({ message: t('settings.sync.backup.invalid') }); return; }
-      await repo.importSnapshot(snap);
-      toast.show({ message: t('settings.sync.backup.imported', { count: recordCount(snap) }) });
+      const restored = await repo.importBackup(snap);
+      if (restored.length === 0) {
+        toast.show({ message: t('settings.sync.backup.imported', { count: recordCount(snap) }) });
+        return;
+      }
+      toast.show({
+        message: t('settings.sync.backup.restored', { count: restored.length, names: restored.map((g) => g.name).join('، ') }),
+        actionLabel: t('common.undo'),
+        onAction: () => { void Promise.all(restored.map((g) => repo.deleteGroup(g.id))); },
+        duration: 6000,
+      });
     } catch {
       toast.show({ message: t('settings.sync.backup.importFailed') });
     }

@@ -51,6 +51,32 @@ test('backup export then import into a fresh browser context restores the data (
   await ctx2.close();
 });
 
+test('importing the file of a deleted trip brings it straight back, with Undo', async ({ page }) => {
+  await page.goto('./#/settings');
+  const file = await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    const g = await repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    const m = await repo.addMember(g.id, { name: 'أحمد' }, 'now');
+    await repo.saveExpense({ groupId: g.id, payerId: m.id, amountMinor: 45000, description: 'فندق', category: 'lodging', occurredAt: Date.now(), forAll: true, participantIds: [m.id] });
+    await repo.deleteGroup(g.id);
+    return JSON.stringify(await repo.exportSnapshot()); // the trip as hesba-deleted.json keeps it
+  });
+  await expect(page.getByTestId('deleted-trip')).toHaveCount(1);
+
+  await page.getByTestId('backup-file').setInputFiles({ name: 'hesba-deleted.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await expect(page.getByText('تم استرجاع رحلة «سفر» من الملف')).toBeVisible();
+  await expect(page.getByTestId('deleted-empty')).toBeVisible();
+
+  // Undo deletes it again.
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await expect(page.getByTestId('deleted-trip')).toHaveCount(1);
+
+  await page.getByTestId('backup-file').setInputFiles({ name: 'hesba-deleted.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await page.goto('./');
+  await page.getByRole('link', { name: /سفر/ }).click();
+  await expect(page.getByText('فندق')).toBeVisible();
+});
+
 test('settings lists the cloud services, each with a step-by-step guide', async ({ page }) => {
   await page.goto('./#/settings');
   for (const name of ['Google Drive', 'Dropbox']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();

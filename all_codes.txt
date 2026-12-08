@@ -1882,6 +1882,24 @@ export function createRepo(db: HesbaDB, bus: EventTarget = changeBus) {
       emit();
     },
 
+    /**
+     * "Import backup": the user picked this file to get its trips back. Merges it like a sync, then
+     * restores every trip of the file that is still deleted here (deleted after the file was made,
+     * or already deleted inside the file). Returns the restored trips, so the UI can offer Undo.
+     */
+    async importBackup(s: Snapshot): Promise<Group[]> {
+      await api.importSnapshot(s);
+      const restored: Group[] = [];
+      for (const id of new Set(s.groups.map((g) => g.id))) {
+        const g = await db.groups.get(id);
+        if (g?.deleted) {
+          await api.restoreGroup(id);
+          restored.push(g);
+        }
+      }
+      return restored;
+    },
+
     async addMember(groupId: Id, input: { name: string; phone?: string }, mode: 'now' | 'fromStart'): Promise<Member> {
       const member = await db.transaction('rw', db.groups, db.members, db.expenses, async () => {
         await must(db.groups.get(groupId), 'group');
@@ -2638,7 +2656,7 @@ app/src/guide/ar.md
 - إذا انتهت الجلسة (في Google كل ساعة تقريباً) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
 - إذا مسحت بيانات المتصفح أو غيّرت جهازك، اربط نفس الخدمة بالحساب نفسه فتعود بياناتك.
 - **الاسترداد يدوياً:** لكل رحلة ملف ظاهر في مجلد البرنامج باسم الرحلة وتاريخ إنشائها، مثل `سفر - 2026-12-08.json`، وكل ملف نسخة كاملة لتلك الرحلة. نزّله من Google Drive أو Dropbox، ثم في حسبة اضغط **استيراد نسخة** واختره. يُدمج مع بياناتك ولا يمسح شيئاً.
-- **استرجاع رحلة محذوفة:** الرحلة المحذوفة لا تضيع. افتح **الإعدادات ← الرحلات المحذوفة** واضغط **استرجاع** بجانبها، فتعود بأعضائها ومصاريفها على كل أجهزتك. استيراد ملف قديم لا يعيدها، لأن الحذف أحدث منه.
+- **استرجاع رحلة محذوفة:** الرحلة المحذوفة لا تضيع. افتح **الإعدادات ← الرحلات المحذوفة** واضغط **استرجاع** بجانبها، فتعود بأعضائها ومصاريفها على كل أجهزتك. أو استورد ملف الرحلة عبر **استيراد نسخة**، فتعود رحلاته المحذوفة مباشرة، ويظهر زر **تراجع** لإلغاء ذلك.
 - لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
 **نسخة احتياطية يدوية:**
@@ -2807,7 +2825,7 @@ Go to **Settings**, then **Sync and backup**.
 - When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
 - **Manual restore:** each trip has a visible file in the app's folder named after the trip and the day it was created, e.g. `Trip - 2026-12-08.json`, and each file is a complete copy of that trip. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
-- **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Importing an older file does not bring it back, because the deletion is newer.
+- **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Or import the trip's file with **Import backup**: its deleted trips come straight back, with an **Undo** button to cancel.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
@@ -3068,14 +3086,19 @@ app/src/i18n/ar.json
       },
       "backup": {
         "title": "نسخة احتياطية",
-        "hint": "التصدير يحفظ كل بياناتك في ملف. الاستيراد يدمج الملف مع بياناتك ولا يمسح شيئاً.",
+        "hint": "التصدير يحفظ كل بياناتك في ملف. الاستيراد يدمج الملف مع بياناتك ولا يمسح شيئاً، ويعيد رحلات الملف إن كانت محذوفة.",
         "export": "تصدير نسخة كاملة",
         "import": "استيراد نسخة",
         "exported": "تم تصدير النسخة",
         "exportFailed": "تعذّر تصدير النسخة",
         "imported": "تم دمج النسخة ({{count}} سجل)",
         "invalid": "الملف ليس نسخة صالحة من حسبة",
-        "importFailed": "تعذّر استيراد النسخة"
+        "importFailed": "تعذّر استيراد النسخة",
+        "restored_one": "تم استرجاع رحلة «{{names}}» من الملف",
+        "restored_two": "تم استرجاع رحلتين من الملف: {{names}}",
+        "restored_few": "تم استرجاع {{count}} رحلات من الملف: {{names}}",
+        "restored_many": "تم استرجاع {{count}} رحلة من الملف: {{names}}",
+        "restored_other": "تم استرجاع {{count}} رحلة من الملف: {{names}}"
       },
       "connectedTo": "متصل بـ {{service}}",
       "howTo": "طريقة الربط",
@@ -3104,7 +3127,7 @@ app/src/i18n/ar.json
             ],
             "notes": [
               "تُحفظ كل رحلة في ملف مستقل باسمها وتاريخ إنشائها (مثل «سفر - 2026-12-08.json») داخل مجلد ظاهر باسم Hesba في «ملفاتي» على Google Drive. البرنامج لا يرى إلا الملفات التي أنشأها هو.",
-              "الرحلات المحذوفة تُحفظ في الملف hesba-deleted.json لتعرف أجهزتك الأخرى بالحذف. لاسترجاع رحلة محذوفة استخدم «الرحلات المحذوفة» في الإعدادات، لا ملف النسخة.",
+              "الرحلات المحذوفة تُحفظ في الملف hesba-deleted.json لتعرف أجهزتك الأخرى بالحذف. لاسترجاع رحلة محذوفة اضغط «استرجاع» في «الرحلات المحذوفة» بالإعدادات، أو استورد ملفها عبر «استيراد نسخة».",
               "تنتهي جلسة Google كل ساعة تقريباً. عندها تصبح أيقونة السحابة في الأعلى حمراء: اضغطها مرة واحدة لتسجيل الدخول وتكمل المزامنة.",
               "على الآيفون: إذا لم تفتح نافذة Google، افتح الإعدادات ← Safari وأوقف «حظر النوافذ المنبثقة»."
             ]
@@ -3120,7 +3143,7 @@ app/src/i18n/ar.json
             ],
             "notes": [
               "تُحفظ كل رحلة في ملف مستقل باسمها وتاريخ إنشائها (مثل «سفر - 2026-12-08.json») داخل مجلد ظاهر: Apps/Hesba في Dropbox. البرنامج لا يستطيع رؤية أي ملف خارجه.",
-              "الرحلات المحذوفة تُحفظ في الملف hesba-deleted.json لتعرف أجهزتك الأخرى بالحذف. لاسترجاع رحلة محذوفة استخدم «الرحلات المحذوفة» في الإعدادات، لا ملف النسخة.",
+              "الرحلات المحذوفة تُحفظ في الملف hesba-deleted.json لتعرف أجهزتك الأخرى بالحذف. لاسترجاع رحلة محذوفة اضغط «استرجاع» في «الرحلات المحذوفة» بالإعدادات، أو استورد ملفها عبر «استيراد نسخة».",
               "يبقى الربط فعّالاً، ولا تحتاج لتسجيل الدخول مرة أخرى على نفس الجهاز."
             ]
           }
@@ -3507,14 +3530,16 @@ app/src/i18n/en.json
       },
       "backup": {
         "title": "Backup",
-        "hint": "Export saves all your data to a file. Import merges a file into your data and never deletes anything.",
+        "hint": "Export saves all your data to a file. Import merges a file into your data, never deletes anything, and brings back the file's trips if they were deleted.",
         "export": "Export full backup",
         "import": "Import backup",
         "exported": "Backup exported",
         "exportFailed": "Could not export the backup",
         "imported": "Backup merged ({{count}} records)",
         "invalid": "This file is not a valid Hesba backup",
-        "importFailed": "Could not import the backup"
+        "importFailed": "Could not import the backup",
+        "restored_one": "Trip “{{names}}” restored from the file",
+        "restored_other": "{{count}} trips restored from the file: {{names}}"
       },
       "connectedTo": "Connected to {{service}}",
       "howTo": "How to connect",
@@ -3543,7 +3568,7 @@ app/src/i18n/en.json
             ],
             "notes": [
               "Each trip is kept in its own file named after the trip and the day it was created (e.g. “Trip - 2026-12-08.json”) inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
-              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, use “Deleted trips” in Settings, not a backup file.",
+              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, tap Restore in “Deleted trips” in Settings, or import its file with “Import backup”.",
               "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
               "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
             ]
@@ -3559,7 +3584,7 @@ app/src/i18n/en.json
             ],
             "notes": [
               "Each trip is kept in its own file named after the trip and the day it was created (e.g. “Trip - 2026-12-08.json”) inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
-              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, use “Deleted trips” in Settings, not a backup file.",
+              "Deleted trips are kept in hesba-deleted.json so your other devices learn about the deletion. To bring a deleted trip back, tap Restore in “Deleted trips” in Settings, or import its file with “Import backup”.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
           }
@@ -7659,8 +7684,17 @@ export function SyncSection() {
     try {
       const snap = parseBackup(await file.text());
       if (!snap) { toast.show({ message: t('settings.sync.backup.invalid') }); return; }
-      await repo.importSnapshot(snap);
-      toast.show({ message: t('settings.sync.backup.imported', { count: recordCount(snap) }) });
+      const restored = await repo.importBackup(snap);
+      if (restored.length === 0) {
+        toast.show({ message: t('settings.sync.backup.imported', { count: recordCount(snap) }) });
+        return;
+      }
+      toast.show({
+        message: t('settings.sync.backup.restored', { count: restored.length, names: restored.map((g) => g.name).join('، ') }),
+        actionLabel: t('common.undo'),
+        onAction: () => { void Promise.all(restored.map((g) => repo.deleteGroup(g.id))); },
+        duration: 6000,
+      });
     } catch {
       toast.show({ message: t('settings.sync.backup.importFailed') });
     }
@@ -9362,6 +9396,26 @@ describe('restoreGroup', () => {
     expect((await listExpenses(g.id)).map((e) => e.id)).toEqual([kept.id]);
   });
 
+  it('importing a backup brings its trips back, whether deleted here later or already deleted in the file', async () => {
+    const g = await repo.createGroup(G);
+    const m = await repo.addMember(g.id, { name: 'A' }, 'now');
+    await repo.saveExpense(exp(g.id, m.id, [m.id]));
+    const before = await repo.exportSnapshot(); // the trip, alive
+    await repo.deleteGroup(g.id);
+    const afterDelete = await repo.exportSnapshot(); // the trip, deleted (like hesba-deleted.json)
+    const other = await repo.createGroup({ ...G, name: 'Other' });
+
+    expect((await repo.importBackup(before)).map((x) => x.id)).toEqual([g.id]);
+    expect((await listGroups()).map((x) => x.id).sort()).toEqual([g.id, other.id].sort());
+    expect(await listExpenses(g.id)).toHaveLength(1);
+
+    await repo.deleteGroup(g.id);
+    expect((await repo.importBackup(afterDelete)).map((x) => x.id)).toEqual([g.id]);
+    expect(await listMembers(g.id)).toHaveLength(1);
+    // Nothing deleted in the file: a plain merge, nothing to report.
+    expect(await repo.importBackup(afterDelete)).toEqual([]);
+  });
+
   it('does nothing to a trip that is not deleted', async () => {
     const g = await repo.createGroup(G);
     await repo.restoreGroup(g.id);
@@ -10124,6 +10178,32 @@ test('backup export then import into a fresh browser context restores the data (
   });
   expect(snap).toEqual({ groups: ['رحلة النسخ'], members: 1, expenses: [12500] });
   await ctx2.close();
+});
+
+test('importing the file of a deleted trip brings it straight back, with Undo', async ({ page }) => {
+  await page.goto('./#/settings');
+  const file = await page.evaluate(async () => {
+    const { repo } = window.__hesba;
+    const g = await repo.createGroup({ name: 'سفر', icon: '✈️', color: '#ff5e7a', currency: 'KWD' });
+    const m = await repo.addMember(g.id, { name: 'أحمد' }, 'now');
+    await repo.saveExpense({ groupId: g.id, payerId: m.id, amountMinor: 45000, description: 'فندق', category: 'lodging', occurredAt: Date.now(), forAll: true, participantIds: [m.id] });
+    await repo.deleteGroup(g.id);
+    return JSON.stringify(await repo.exportSnapshot()); // the trip as hesba-deleted.json keeps it
+  });
+  await expect(page.getByTestId('deleted-trip')).toHaveCount(1);
+
+  await page.getByTestId('backup-file').setInputFiles({ name: 'hesba-deleted.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await expect(page.getByText('تم استرجاع رحلة «سفر» من الملف')).toBeVisible();
+  await expect(page.getByTestId('deleted-empty')).toBeVisible();
+
+  // Undo deletes it again.
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await expect(page.getByTestId('deleted-trip')).toHaveCount(1);
+
+  await page.getByTestId('backup-file').setInputFiles({ name: 'hesba-deleted.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await page.goto('./');
+  await page.getByRole('link', { name: /سفر/ }).click();
+  await expect(page.getByText('فندق')).toBeVisible();
 });
 
 test('settings lists the cloud services, each with a step-by-step guide', async ({ page }) => {
