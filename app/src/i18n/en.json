@@ -205,7 +205,11 @@
         }
       }
     },
-    "privacy": "Privacy policy"
+    "privacy": "Privacy policy",
+    "app": {
+      "title": "App",
+      "body": "Install Hesba on this device, or send it to your friends."
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -354,5 +358,59 @@
     "setDone": "PIN set",
     "changeDone": "PIN changed",
     "removeDone": "PIN removed"
+  },
+  "install": {
+    "hintTitle": "Install Hesba on this device",
+    "hintBody": "It opens from its icon as a full-screen app and works offline.",
+    "button": "Install the app",
+    "hideHint": "Hide",
+    "installed": "Hesba is installed on this device.",
+    "accepted": "Hesba is installed. You will find it with your apps.",
+    "sheetTitle": "Install Hesba",
+    "stepsTitle": "Steps",
+    "after": "Then open Hesba from its icon; it works even offline. Your data stays as it is.",
+    "ios": {
+      "steps": [
+        "Tap the Share button at the bottom of Safari (on iPad: at the top).",
+        "Scroll down the list and choose “Add to Home Screen”.",
+        "Tap “Add” at the top: the Hesba icon appears with your apps."
+      ]
+    },
+    "iosOther": {
+      "steps": [
+        "Tap the Share button next to your browser's address bar.",
+        "Choose “Add to Home Screen”, then “Add”."
+      ],
+      "note": "If the option is missing, copy the link, open it in Safari and follow the same steps."
+    },
+    "android": {
+      "steps": [
+        "Open the browser menu (the three dots) at the top.",
+        "Choose “Install app” or “Add to Home screen”.",
+        "Tap “Install”: the Hesba icon appears with your apps."
+      ],
+      "note": "Easiest: open the link in Chrome, where the install button works directly."
+    },
+    "desktop": {
+      "steps": [
+        "Open the app in Chrome or Edge.",
+        "Click the install icon at the end of the address bar, or open the menu and choose “Install Hesba” (in Edge: Apps, then Install this site as an app).",
+        "Click “Install”: Hesba appears on the desktop and in the Start menu."
+      ],
+      "note": "On a Mac in Safari: File, then Add to Dock. Firefox cannot install apps."
+    },
+    "copyLink": "Copy link"
+  },
+  "share": {
+    "button": "Share the app",
+    "title": "Share Hesba",
+    "body": "Scan the code with a phone camera, or send the link. Everyone gets their own copy and never sees your data.",
+    "native": "Share link",
+    "whatsapp": "Send on WhatsApp",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Could not copy. Copy the link by hand.",
+    "qrLabel": "QR code for the Hesba link",
+    "message": "Hesba: a free app to split trip and group expenses equally. It works offline and your data stays on your device."
   }
 }

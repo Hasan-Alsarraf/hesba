@@ -4,11 +4,18 @@
 
 Hesba splits shared expenses equally between the members of a group, such as a trip or a get-together. It works offline and keeps your data on your device.
 
+**Easiest:** tap **Install the app** on the home page, or in **Settings** under **App**. On Android and computers the install dialog opens directly; on iPhone the steps are shown with pictures. In detail:
+
 ### On iPhone (Safari)
 1. Open the app link in **Safari** (not another browser).
 2. Tap the **Share** button at the bottom of the screen.
 3. Choose **Add to Home Screen**, then **Add**.
 4. Open Hesba from its icon on the Home Screen; it runs full screen like an app.
+
+### On Android (Chrome)
+1. Open the app link in **Chrome**.
+2. Tap **Install the app** in Hesba, or open the browser menu (the three dots) and choose **Install app**.
+3. Tap **Install**: the Hesba icon appears with your apps.
 
 ### On Windows (Edge or Chrome)
 1. Open the app link in **Edge**.
@@ -16,6 +23,9 @@ Hesba splits shared expenses equally between the members of a group, such as a t
 3. Click **Install**. Hesba appears in the Start menu and on the desktop.
 
 After the first visit the app works even without internet.
+
+### Sharing the app with friends
+In **Settings**, under **App**, tap **Share the app**: a QR code appears that a friend can scan with their phone camera, with buttons to send the link on WhatsApp or copy it. Everyone gets their own copy and nobody sees anyone else's data.
 
 ## Creating a group
 

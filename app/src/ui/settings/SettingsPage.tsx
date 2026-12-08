@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '../components/Card';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
 import { Tabs } from '../components/Tabs';
+import { AppSection } from '../install/AppSection';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
 import { PinSection } from './PinSection';
@@ -34,6 +35,9 @@ export function SettingsPage() {
               onChange={(v) => void setTheme(v)} />
             <p className="mt-3 text-xs text-muted">{t('settings.themeAutoHint')}</p>
           </Card>
+        </StaggerItem>
+        <StaggerItem>
+          <AppSection />
         </StaggerItem>
         <StaggerItem>
           <SyncSection />

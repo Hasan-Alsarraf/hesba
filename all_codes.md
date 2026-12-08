@@ -318,6 +318,7 @@ npm run build     # البناء / production build into app/dist
     "exceljs": "^4.4.0",
     "i18next": "^27.2.11",
     "motion": "^15.0.1",
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
@@ -2339,11 +2340,18 @@ export function GuidePage() {
 
 حسبة برنامج لتقسيم المصاريف المشتركة بالتساوي بين أفراد مجموعة، مثل رحلة أو ديوانية. يعمل بلا إنترنت، ويحفظ بياناتك على جهازك.
 
+**الأسهل:** اضغط **ثبّت التطبيق** في الصفحة الرئيسية، أو من **الإعدادات** ثم **التطبيق**. على أندرويد والكمبيوتر تظهر نافذة التثبيت مباشرة، وعلى الآيفون تظهر الخطوات بالصور. وتفصيلها:
+
 ### على الآيفون (Safari)
 1. افتح رابط البرنامج في **Safari** (وليس في متصفح آخر).
 2. اضغط زر **المشاركة** في أسفل الشاشة.
 3. اختر **إضافة إلى الشاشة الرئيسية**، ثم **إضافة**.
 4. افتح حسبة من أيقونتها على الشاشة الرئيسية، فتعمل كتطبيق كامل الشاشة.
+
+### على أندرويد (Chrome)
+1. افتح رابط البرنامج في **Chrome**.
+2. اضغط **ثبّت التطبيق** في البرنامج، أو افتح قائمة المتصفح (النقاط الثلاث) واختر **تثبيت التطبيق**.
+3. اضغط **تثبيت**، فتظهر أيقونة حسبة مع تطبيقاتك.
 
 ### على ويندوز (Edge أو Chrome)
 1. افتح رابط البرنامج في **Edge**.
@@ -2351,6 +2359,9 @@ export function GuidePage() {
 3. اضغط **تثبيت**، فتظهر حسبة في قائمة ابدأ وعلى سطح المكتب.
 
 بعد أول فتح يعمل البرنامج حتى بلا إنترنت.
+
+### مشاركة البرنامج مع أصحابك
+من **الإعدادات** ثم **التطبيق** اضغط **شارك التطبيق**: يظهر رمز QR يمسحه صاحبك بكاميرا جواله، مع أزرار لإرسال الرابط عبر واتساب أو نسخه. كل شخص يحصل على نسخته الخاصة، ولا يرى أحد بيانات غيره.
 
 ## إنشاء مجموعة
 
@@ -2498,11 +2509,18 @@ export function GuidePage() {
 
 Hesba splits shared expenses equally between the members of a group, such as a trip or a get-together. It works offline and keeps your data on your device.
 
+**Easiest:** tap **Install the app** on the home page, or in **Settings** under **App**. On Android and computers the install dialog opens directly; on iPhone the steps are shown with pictures. In detail:
+
 ### On iPhone (Safari)
 1. Open the app link in **Safari** (not another browser).
 2. Tap the **Share** button at the bottom of the screen.
 3. Choose **Add to Home Screen**, then **Add**.
 4. Open Hesba from its icon on the Home Screen; it runs full screen like an app.
+
+### On Android (Chrome)
+1. Open the app link in **Chrome**.
+2. Tap **Install the app** in Hesba, or open the browser menu (the three dots) and choose **Install app**.
+3. Tap **Install**: the Hesba icon appears with your apps.
 
 ### On Windows (Edge or Chrome)
 1. Open the app link in **Edge**.
@@ -2510,6 +2528,9 @@ Hesba splits shared expenses equally between the members of a group, such as a t
 3. Click **Install**. Hesba appears in the Start menu and on the desktop.
 
 After the first visit the app works even without internet.
+
+### Sharing the app with friends
+In **Settings**, under **App**, tap **Share the app**: a QR code appears that a friend can scan with their phone camera, with buttons to send the link on WhatsApp or copy it. Everyone gets their own copy and nobody sees anyone else's data.
 
 ## Creating a group
 
@@ -2920,7 +2941,11 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
         }
       }
     },
-    "privacy": "سياسة الخصوصية"
+    "privacy": "سياسة الخصوصية",
+    "app": {
+      "title": "التطبيق",
+      "body": "ثبّت حسبة على جهازك، أو أرسلها لأصحابك."
+    }
   },
   "notFound": {
     "title": "الصفحة غير موجودة",
@@ -3077,6 +3102,60 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "setDone": "تم تعيين الرقم السري",
     "changeDone": "تم تغيير الرقم السري",
     "removeDone": "تمت إزالة الرقم السري"
+  },
+  "install": {
+    "hintTitle": "ثبّت حسبة على جهازك",
+    "hintBody": "تفتح من أيقونتها كتطبيق كامل الشاشة، وتعمل بلا إنترنت.",
+    "button": "ثبّت التطبيق",
+    "hideHint": "إخفاء",
+    "installed": "حسبة مثبّتة على هذا الجهاز.",
+    "accepted": "تم تثبيت حسبة. ستجدها مع تطبيقاتك.",
+    "sheetTitle": "تثبيت حسبة",
+    "stepsTitle": "الخطوات",
+    "after": "بعدها افتح حسبة من أيقونتها، وستعمل حتى بلا إنترنت. بياناتك تبقى كما هي.",
+    "ios": {
+      "steps": [
+        "اضغط زر المشاركة في أسفل شاشة Safari (في الآيباد: أعلى الشاشة).",
+        "مرّر القائمة للأسفل واختر «إضافة إلى الشاشة الرئيسية».",
+        "اضغط «إضافة» في أعلى الشاشة، فتظهر أيقونة حسبة مع تطبيقاتك."
+      ]
+    },
+    "iosOther": {
+      "steps": [
+        "اضغط زر المشاركة بجانب شريط العنوان في متصفحك.",
+        "اختر «إضافة إلى الشاشة الرئيسية»، ثم «إضافة»."
+      ],
+      "note": "إذا لم يظهر هذا الخيار، انسخ الرابط وافتحه في Safari ثم اتبع نفس الخطوات."
+    },
+    "android": {
+      "steps": [
+        "افتح قائمة المتصفح (النقاط الثلاث) في الأعلى.",
+        "اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».",
+        "اضغط «تثبيت»، فتظهر أيقونة حسبة مع تطبيقاتك."
+      ],
+      "note": "الأسهل أن تفتح الرابط في Chrome، فيظهر زر التثبيت مباشرة."
+    },
+    "desktop": {
+      "steps": [
+        "افتح البرنامج في Chrome أو Edge.",
+        "اضغط أيقونة التثبيت في نهاية شريط العنوان، أو افتح القائمة واختر «تثبيت حسبة» (في Edge: التطبيقات ثم تثبيت هذا الموقع كتطبيق).",
+        "اضغط «تثبيت»، فتظهر حسبة على سطح المكتب وفي قائمة ابدأ."
+      ],
+      "note": "على ماك في Safari: من قائمة «ملف» اختر «إضافة إلى Dock». متصفح Firefox لا يدعم التثبيت."
+    },
+    "copyLink": "نسخ الرابط"
+  },
+  "share": {
+    "button": "شارك التطبيق",
+    "title": "شارك حسبة",
+    "body": "امسح الرمز بكاميرا الجوال، أو أرسل الرابط. كل شخص يحصل على نسخته الخاصة، ولا يرى بياناتك.",
+    "native": "مشاركة الرابط",
+    "whatsapp": "إرسال عبر واتساب",
+    "copy": "نسخ الرابط",
+    "copied": "تم نسخ الرابط",
+    "copyFailed": "تعذّر النسخ. انسخ الرابط يدوياً.",
+    "qrLabel": "رمز QR لرابط حسبة",
+    "message": "حسبة: برنامج مجاني لتقسيم مصاريف الرحلات والمجموعات بالتساوي. يعمل بلا إنترنت، وبياناتك على جهازك فقط."
   }
 }
 
@@ -3292,7 +3371,11 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
         }
       }
     },
-    "privacy": "Privacy policy"
+    "privacy": "Privacy policy",
+    "app": {
+      "title": "App",
+      "body": "Install Hesba on this device, or send it to your friends."
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -3441,6 +3524,60 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
     "setDone": "PIN set",
     "changeDone": "PIN changed",
     "removeDone": "PIN removed"
+  },
+  "install": {
+    "hintTitle": "Install Hesba on this device",
+    "hintBody": "It opens from its icon as a full-screen app and works offline.",
+    "button": "Install the app",
+    "hideHint": "Hide",
+    "installed": "Hesba is installed on this device.",
+    "accepted": "Hesba is installed. You will find it with your apps.",
+    "sheetTitle": "Install Hesba",
+    "stepsTitle": "Steps",
+    "after": "Then open Hesba from its icon; it works even offline. Your data stays as it is.",
+    "ios": {
+      "steps": [
+        "Tap the Share button at the bottom of Safari (on iPad: at the top).",
+        "Scroll down the list and choose “Add to Home Screen”.",
+        "Tap “Add” at the top: the Hesba icon appears with your apps."
+      ]
+    },
+    "iosOther": {
+      "steps": [
+        "Tap the Share button next to your browser's address bar.",
+        "Choose “Add to Home Screen”, then “Add”."
+      ],
+      "note": "If the option is missing, copy the link, open it in Safari and follow the same steps."
+    },
+    "android": {
+      "steps": [
+        "Open the browser menu (the three dots) at the top.",
+        "Choose “Install app” or “Add to Home screen”.",
+        "Tap “Install”: the Hesba icon appears with your apps."
+      ],
+      "note": "Easiest: open the link in Chrome, where the install button works directly."
+    },
+    "desktop": {
+      "steps": [
+        "Open the app in Chrome or Edge.",
+        "Click the install icon at the end of the address bar, or open the menu and choose “Install Hesba” (in Edge: Apps, then Install this site as an app).",
+        "Click “Install”: Hesba appears on the desktop and in the Start menu."
+      ],
+      "note": "On a Mac in Safari: File, then Add to Dock. Firefox cannot install apps."
+    },
+    "copyLink": "Copy link"
+  },
+  "share": {
+    "button": "Share the app",
+    "title": "Share Hesba",
+    "body": "Scan the code with a phone camera, or send the link. Everyone gets their own copy and never sees your data.",
+    "native": "Share link",
+    "whatsapp": "Send on WhatsApp",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Could not copy. Copy the link by hand.",
+    "qrLabel": "QR code for the Hesba link",
+    "message": "Hesba: a free app to split trip and group expenses equally. It works offline and your data stays on your device."
   }
 }
 
@@ -3483,6 +3620,7 @@ import { startSync } from './data/syncService'
 import { requestPersistentStorage } from './data/persist'
 import { loadSettings } from './ui/settings/settingsStore'
 import { clearPin } from './ui/lock/lockStore'
+import { listenForInstall } from './ui/install/installState'
 
 loadSettings().catch((err: unknown) => {
   // IndexedDB unavailable: keep the boot/default settings (already applied) and carry on.
@@ -3491,6 +3629,9 @@ loadSettings().catch((err: unknown) => {
 
 // A "forgot PIN" sign-in with Dropbox comes back here: proving the account removes the PIN.
 startSync((r) => { if (r.ok && r.purpose === 'pinReset') void clearPin() })
+
+// Keep the browser's install event for our own "Install the app" buttons (it fires early).
+listenForInstall()
 
 // Ask the browser not to evict our local data on its own (best effort, silent).
 void requestPersistentStorage()
@@ -4415,6 +4556,45 @@ export const ReportIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const ShareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" />
+    <path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" />
+  </Svg>
+);
+export const InstallIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+    <path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" />
+  </Svg>
+);
+export const CopyIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+    <path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" />
+  </Svg>
+);
+/** Apple's Share symbol (a box with an arrow up), as Safari draws it. */
+export const IosShareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3.5v11M8 7.5l4-4 4 4" />
+    <path d="M8.5 10.5H7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1.5" />
+  </Svg>
+);
+/** "Add to Home Screen" symbol: a plus in a rounded square. */
+export const AddSquareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="4" width="16" height="16" rx="4" />
+    <path d="M12 8.5v7M8.5 12h7" />
+  </Svg>
+);
+/** Browser menu (three vertical dots). */
+export const MenuDotsIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="5.5" r="1.1" fill="currentColor" /><circle cx="12" cy="12" r="1.1" fill="currentColor" /><circle cx="12" cy="18.5" r="1.1" fill="currentColor" />
+  </Svg>
+);
+
 /** The Hesba app icon (same image as the installed app icon). */
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
@@ -5213,6 +5393,7 @@ import { ChevronIcon, LogoMark, PlusIcon, TrashIcon } from '../components/icons'
 import { Sheet } from '../components/Sheet';
 import { SwipeRow } from '../components/SwipeRow';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
+import { InstallHint } from '../install/InstallHint';
 import { PageHeader } from '../pages/PageHeader';
 import { useLive } from '../useLive';
 import { GroupForm } from './GroupForm';
@@ -5267,6 +5448,7 @@ export function GroupsPage() {
       {groups && groups.length > 0 && (
         <p data-testid="swipe-hint" className="mt-3 select-none px-1 text-center text-xs text-muted">{t('home.swipeHint')}</p>
       )}
+      {groups && <InstallHint />}
       {archived.length > 0 && (
         <section className="mt-8" aria-label={t('home.archived')}>
           <h2 className="mb-3 text-sm font-semibold text-muted">{t('home.archived')}</h2>
@@ -5342,6 +5524,386 @@ export const CURRENCIES = ['KWD', 'SAR', 'AED', 'QAR', 'BHD', 'OMR', 'USD', 'EUR
 
 export function groupGradient(color: string): string {
   return `linear-gradient(135deg, ${color} 0%, color-mix(in oklab, ${color} 45%, #ffb066) 100%)`;
+}
+
+```
+
+## app/src/ui/install/AppSection.tsx
+
+```tsx
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Card } from '../components/Card';
+import { CheckIcon, InstallIcon, ShareIcon } from '../components/icons';
+import { InstallSheet } from './InstallSheet';
+import { ShareSheet } from './ShareSheet';
+import { useInstall } from './useInstall';
+
+const rowClass = 'flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-start font-semibold transition-colors hover:border-accent/50';
+const badgeClass = 'grid size-9 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent';
+
+/** Settings card: install on this device, and share the app (link, WhatsApp, QR code). */
+export function AppSection() {
+  const { t } = useTranslation();
+  const { installed, install, stepsOpen, closeSteps } = useInstall();
+  const [sharing, setSharing] = useState(false);
+
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t('settings.app.title')}</h2>
+      <p className="mb-3 text-sm text-muted">{t('settings.app.body')}</p>
+      <div className="grid gap-2">
+        {installed ? (
+          <p className="flex items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-sm" data-testid="app-installed">
+            <span className={badgeClass}><CheckIcon size={18} /></span>{t('install.installed')}
+          </p>
+        ) : (
+          <button type="button" className={rowClass} onClick={() => void install()} data-testid="install-app">
+            <span className={badgeClass}><InstallIcon size={18} /></span>{t('install.button')}
+          </button>
+        )}
+        <button type="button" className={rowClass} onClick={() => setSharing(true)} data-testid="share-app">
+          <span className={badgeClass}><ShareIcon size={18} /></span>{t('share.button')}
+        </button>
+      </div>
+      <InstallSheet open={stepsOpen} onClose={closeSteps} />
+      <ShareSheet open={sharing} onClose={() => setSharing(false)} />
+    </Card>
+  );
+}
+
+```
+
+## app/src/ui/install/InstallHint.tsx
+
+```tsx
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Card } from '../components/Card';
+import { CloseIcon, InstallIcon } from '../components/icons';
+import { dismissInstallHint, installHintDismissed } from './installState';
+import { InstallSheet } from './InstallSheet';
+import { useInstall } from './useInstall';
+
+/** Home-page card inviting a browser visitor to install the app. Hidden once installed or dismissed. */
+export function InstallHint() {
+  const { t } = useTranslation();
+  const { installed, install, stepsOpen, closeSteps } = useInstall();
+  const [hidden, setHidden] = useState(installHintDismissed);
+  if (installed || hidden) return <InstallSheet open={stepsOpen} onClose={closeSteps} />;
+
+  return (
+    <>
+      <Card className="mt-4 p-3.5" data-testid="install-hint">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent"><InstallIcon size={20} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{t('install.hintTitle')}</span>
+            <span className="block text-sm leading-relaxed text-muted">{t('install.hintBody')}</span>
+          </span>
+          <button type="button" aria-label={t('install.hideHint')} onClick={() => { dismissInstallHint(); setHidden(true); }}
+            className="-me-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-full text-muted hover:text-ink">
+            <CloseIcon size={16} />
+          </button>
+        </div>
+        <button type="button" onClick={() => void install()}
+          className="mt-3 w-full rounded-2xl bg-sunset px-4 py-2.5 font-semibold text-on-accent shadow-glow transition-transform active:scale-[0.98]">
+          {t('install.button')}
+        </button>
+      </Card>
+      <InstallSheet open={stepsOpen} onClose={closeSteps} />
+    </>
+  );
+}
+
+```
+
+## app/src/ui/install/InstallSheet.tsx
+
+```tsx
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AddSquareIcon, CopyIcon, InstallIcon, IosShareIcon, MenuDotsIcon } from '../components/icons';
+import { ghostButtonClass } from '../components/fields';
+import { Sheet } from '../components/Sheet';
+import { useToast } from '../components/toastContext';
+import { appUrl, installVariant, type InstallVariant as Variant } from './installState';
+
+/** The symbol to look for at each step, drawn like the real button. */
+const STEP_ICONS: Record<Variant, (ReactNode | null)[]> = {
+  ios: [<IosShareIcon key="s" size={18} />, <AddSquareIcon key="a" size={18} />, null],
+  iosOther: [<IosShareIcon key="s" size={18} />, <AddSquareIcon key="a" size={18} />],
+  android: [<MenuDotsIcon key="m" size={18} />, <InstallIcon key="i" size={18} />, null],
+  desktop: [null, <InstallIcon key="i" size={18} />, null],
+};
+
+/** Manual "Add to Home Screen" / "Install" steps for this device, used when the browser has no install dialog. */
+export function InstallSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const variant = installVariant();
+  const steps = t(`install.${variant}.steps`, { returnObjects: true }) as string[];
+  const note = t(`install.${variant}.note`, { defaultValue: '' });
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(appUrl());
+      toast.show({ message: t('share.copied') });
+    } catch {
+      toast.show({ message: t('share.copyFailed') });
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t('install.sheetTitle')}>
+      <div className="grid gap-4 pt-1" data-testid={`install-steps-${variant}`}>
+        <ol className="grid gap-3">
+          {steps.map((s, i) => (
+            <li key={i} className="flex gap-3 text-[0.95rem] leading-relaxed">
+              <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-accent/15 text-sm font-bold text-accent">{i + 1}</span>
+              <span className="min-w-0 flex-1 pt-0.5">{s}</span>
+              {STEP_ICONS[variant][i] && (
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-bg text-accent">
+                  {STEP_ICONS[variant][i]}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+        {note && <p className="rounded-2xl border border-line bg-bg p-3 text-sm leading-relaxed text-muted">{note}</p>}
+        <p className="text-sm leading-relaxed text-muted">{t('install.after')}</p>
+        {variant !== 'ios' && (
+          <button type="button" className={`${ghostButtonClass} justify-self-start`} onClick={() => void copy()}>
+            <span className="inline-flex items-center gap-2"><CopyIcon size={18} /> {t('install.copyLink')}</span>
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+```
+
+## app/src/ui/install/ShareSheet.tsx
+
+```tsx
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CopyIcon, ShareIcon } from '../components/icons';
+import { ghostButtonClass, primaryButtonClass } from '../components/fields';
+import { Sheet } from '../components/Sheet';
+import { useToast } from '../components/toastContext';
+import { appUrl } from './installState';
+import { qrPath } from './qr';
+
+function QrCode({ text, label }: { text: string; label: string }) {
+  const { size, d } = useMemo(() => qrPath(text), [text]);
+  // Always black on white, whatever the theme: phone cameras read that best.
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} data-testid="share-qr"
+      className="mx-auto block size-56 rounded-2xl bg-white p-1 shadow-card" shapeRendering="crispEdges">
+      <path d={d} fill="#111" />
+    </svg>
+  );
+}
+
+export function ShareSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const url = appUrl();
+  const message = t('share.message');
+  const canShare = typeof navigator.share === 'function';
+
+  const share = async () => {
+    try {
+      await navigator.share({ title: 'Hesba', text: message, url });
+    } catch { /* the user closed the share sheet */ }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.show({ message: t('share.copied') });
+    } catch {
+      toast.show({ message: t('share.copyFailed') });
+    }
+  };
+  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${message}\n${url}`)}`;
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t('share.title')}>
+      <div className="grid gap-4 pt-1">
+        <QrCode text={url} label={t('share.qrLabel')} />
+        <p dir="ltr" className="select-all break-all text-center text-sm font-medium" data-testid="share-url">{url}</p>
+        <p className="text-center text-sm leading-relaxed text-muted">{t('share.body')}</p>
+        <div className="grid gap-2">
+          {canShare && (
+            <button type="button" className={`${primaryButtonClass} inline-flex items-center justify-center gap-2`} onClick={() => void share()}>
+              <ShareIcon size={18} /> {t('share.native')}
+            </button>
+          )}
+          <a href={whatsapp} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#25d366] px-5 py-3 font-semibold text-[#073b1c] transition-transform active:scale-[0.98]">
+            {t('share.whatsapp')}
+          </a>
+          <button type="button" className={`${ghostButtonClass} inline-flex items-center justify-center gap-2 py-2.5`} onClick={() => void copy()}>
+            <CopyIcon size={18} /> {t('share.copy')}
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+```
+
+## app/src/ui/install/installState.ts
+
+```ts
+import { createStore, type Subscribable } from '../../data/sync';
+
+/**
+ * Where the user is, for the install instructions:
+ * - ios: iPhone/iPad (Safari or another iOS browser): no install prompt, only "Add to Home Screen".
+ * - android / desktop: Chromium browsers fire `beforeinstallprompt`; others get manual steps.
+ */
+export type Platform = 'ios' | 'android' | 'desktop';
+
+export interface PlatformInfo {
+  platform: Platform;
+  /** iOS only: Safari itself (the Share button is at the bottom), not Chrome/Firefox for iOS. */
+  iosSafari: boolean;
+}
+
+interface NavigatorLike { userAgent: string; maxTouchPoints?: number }
+
+export function detectPlatform(nav: NavigatorLike = navigator): PlatformInfo {
+  const ua = nav.userAgent;
+  // iPadOS 13+ reports itself as a Mac; the touch screen gives it away.
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1);
+  if (ios) return { platform: 'ios', iosSafari: !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) };
+  return { platform: /Android/.test(ua) ? 'android' : 'desktop', iosSafari: false };
+}
+
+/** Which set of manual install steps fits this browser. */
+export type InstallVariant = 'ios' | 'iosOther' | 'android' | 'desktop';
+
+export function installVariant(): InstallVariant {
+  const p = detectPlatform();
+  if (p.platform === 'ios') return p.iosSafari ? 'ios' : 'iosOther';
+  return p.platform;
+}
+
+/** True when running as the installed app (home-screen icon / desktop window), not in a browser tab. */
+export function isStandalone(win: Window = window): boolean {
+  return win.matchMedia?.('(display-mode: standalone)').matches === true
+    || (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export interface InstallState {
+  /** The browser can show its own install dialog right now (Chrome/Edge/Samsung on Android and desktop). */
+  canPrompt: boolean;
+  /** Running installed, or installed during this visit. */
+  installed: boolean;
+}
+
+let deferred: BeforeInstallPromptEvent | null = null;
+const state = createStore<InstallState>({ canPrompt: false, installed: false });
+export const install$: Subscribable<InstallState> = state;
+
+/**
+ * Call once at start-up, before React renders: the browser fires `beforeinstallprompt` early, and
+ * keeping the event is the only way to open its install dialog later from our own button.
+ */
+export function listenForInstall(win: Window = window): void {
+  state.set({ canPrompt: false, installed: isStandalone(win) });
+  win.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // we show our own button instead of the browser's mini-infobar
+    deferred = e as BeforeInstallPromptEvent;
+    state.set({ ...state.get(), canPrompt: true });
+  });
+  win.addEventListener('appinstalled', () => {
+    deferred = null;
+    state.set({ canPrompt: false, installed: true });
+  });
+}
+
+/** Opens the browser's install dialog. Resolves 'unavailable' when there is none (show manual steps). */
+export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  const e = deferred;
+  if (!e) return 'unavailable';
+  deferred = null; // an event can be prompted only once
+  state.set({ ...state.get(), canPrompt: false });
+  await e.prompt();
+  const { outcome } = await e.userChoice;
+  if (outcome === 'accepted') state.set({ canPrompt: false, installed: true });
+  return outcome;
+}
+
+/** The public address of the app (what we share and encode in the QR code). */
+export const appUrl = (): string => new URL(import.meta.env.BASE_URL || '/', location.origin).href;
+
+const DISMISS_KEY = 'hesba.installHintDismissed';
+export function installHintDismissed(): boolean {
+  try { return localStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; }
+}
+export function dismissInstallHint(): void {
+  try { localStorage.setItem(DISMISS_KEY, '1'); } catch { /* ignore */ }
+}
+
+```
+
+## app/src/ui/install/qr.ts
+
+```ts
+import qrcode from 'qrcode-generator';
+
+/** One SVG path for all dark modules of a QR code for `text` (4-module quiet zone). */
+export function qrPath(text: string): { size: number; d: string } {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const q = 4;
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  }
+  return { size: n + q * 2, d };
+}
+
+```
+
+## app/src/ui/install/useInstall.ts
+
+```ts
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useToast } from '../components/toastContext';
+import { useSubscribable } from '../useSubscribable';
+import { install$, promptInstall } from './installState';
+
+/**
+ * One "Install" action for every device: the browser's own dialog where it exists (Android and
+ * desktop Chrome/Edge), otherwise our step-by-step sheet (iPhone, Firefox, Safari...).
+ */
+export function useInstall() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const state = useSubscribable(install$);
+  const [stepsOpen, setStepsOpen] = useState(false);
+
+  const install = async () => {
+    const r = await promptInstall();
+    if (r === 'unavailable') setStepsOpen(true);
+    else if (r === 'accepted') toast.show({ message: t('install.accepted') });
+  };
+
+  return { installed: state.installed, install, stepsOpen, closeSteps: () => setStepsOpen(false) };
 }
 
 ```
@@ -6739,6 +7301,7 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '../components/Card';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
 import { Tabs } from '../components/Tabs';
+import { AppSection } from '../install/AppSection';
 import { PageHeader } from '../pages/PageHeader';
 import { THEMES, type Language } from './settingsStore';
 import { PinSection } from './PinSection';
@@ -6771,6 +7334,9 @@ export function SettingsPage() {
               onChange={(v) => void setTheme(v)} />
             <p className="mt-3 text-xs text-muted">{t('settings.themeAutoHint')}</p>
           </Card>
+        </StaggerItem>
+        <StaggerItem>
+          <AppSection />
         </StaggerItem>
         <StaggerItem>
           <SyncSection />
@@ -9908,6 +10474,72 @@ declare global {
 
 ```
 
+## app/tests/e2e/install.spec.ts
+
+```ts
+import { expect, test } from '@playwright/test';
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+
+test('share sheet: QR code, the link, WhatsApp and copy', async ({ page, context, baseURL }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('./#/settings');
+  await page.getByTestId('share-app').click();
+  const url = new URL('./', baseURL).href;
+  await expect(page.getByTestId('share-qr')).toBeVisible();
+  await expect(page.getByTestId('share-url')).toHaveText(url);
+  const wa = page.getByRole('link', { name: 'إرسال عبر واتساب' });
+  expect(decodeURIComponent((await wa.getAttribute('href'))!)).toContain(url);
+  await page.getByRole('button', { name: 'نسخ الرابط' }).click();
+  await expect(page.getByText('تم نسخ الرابط')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+});
+
+test('install: the browser dialog opens from our button when available, and the app then shows as installed', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __prompted: number }).__prompted = 0;
+    window.addEventListener('load', () => {
+      const e = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+        prompt: async () => { (window as unknown as { __prompted: number }).__prompted++; },
+        userChoice: Promise.resolve({ outcome: 'accepted' }),
+      });
+      window.dispatchEvent(e);
+    });
+  });
+  await page.goto('./#/settings');
+  await page.getByTestId('install-app').click();
+  await expect(page.getByTestId('app-installed')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __prompted: number }).__prompted)).toBe(1);
+});
+
+test('install on Android without the dialog shows the steps; the home hint can be hidden for good', async ({ page }) => {
+  await page.goto('./');
+  const hint = page.getByTestId('install-hint');
+  await expect(hint).toBeVisible();
+  await hint.getByRole('button', { name: 'ثبّت التطبيق' }).click();
+  await expect(page.getByTestId('install-steps-android')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await hint.getByRole('button', { name: 'إخفاء' }).click();
+  await expect(hint).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'مجموعاتي' })).toBeVisible();
+  await expect(page.getByTestId('install-hint')).toBeHidden();
+});
+
+test.describe('on iPhone Safari', () => {
+  test.use({ userAgent: IPHONE, viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('the install button explains Add to Home Screen', async ({ page }) => {
+    await page.goto('./#/settings');
+    await page.getByTestId('install-app').click();
+    const steps = page.getByTestId('install-steps-ios');
+    await expect(steps).toBeVisible();
+    await expect(steps).toContainText('إضافة إلى الشاشة الرئيسية');
+  });
+});
+
+```
+
 ## app/tests/e2e/lock.spec.ts
 
 ```ts
@@ -10370,6 +11002,71 @@ describe('contact picker', () => {
     expect(isAppleTouchDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe(true); // iPadOS
     expect(isAppleTouchDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe(false);
     expect(isAppleTouchDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0)).toBe(false);
+  });
+});
+
+```
+
+## app/tests/ui/install.test.ts
+
+```ts
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { detectPlatform, isStandalone } from '../../src/ui/install/installState';
+import { qrPath } from '../../src/ui/install/qr';
+
+const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+const IPHONE_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1';
+const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15';
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0';
+
+describe('detectPlatform', () => {
+  it('iPhone Safari vs other iPhone browsers', () => {
+    expect(detectPlatform({ userAgent: IPHONE_SAFARI })).toEqual({ platform: 'ios', iosSafari: true });
+    expect(detectPlatform({ userAgent: IPHONE_CHROME })).toEqual({ platform: 'ios', iosSafari: false });
+  });
+  it('an iPad that reports itself as a Mac is still iOS (touch screen)', () => {
+    expect(detectPlatform({ userAgent: IPAD, maxTouchPoints: 5 }).platform).toBe('ios');
+    expect(detectPlatform({ userAgent: IPAD, maxTouchPoints: 0 }).platform).toBe('desktop');
+  });
+  it('Android and desktop', () => {
+    expect(detectPlatform({ userAgent: ANDROID }).platform).toBe('android');
+    expect(detectPlatform({ userAgent: WINDOWS }).platform).toBe('desktop');
+  });
+});
+
+describe('install prompt', () => {
+  beforeEach(() => { vi.resetModules(); });
+
+  it('keeps the browser event, opens it from our button once, and marks the app installed when accepted', async () => {
+    const m = await import('../../src/ui/install/installState');
+    m.listenForInstall(window);
+    expect(await m.promptInstall()).toBe('unavailable');
+
+    const prompt = vi.fn(async () => {});
+    const e = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome: 'accepted' as const }) });
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(m.install$.get().canPrompt).toBe(true);
+
+    expect(await m.promptInstall()).toBe('accepted');
+    expect(prompt).toHaveBeenCalledOnce();
+    expect(m.install$.get()).toEqual({ canPrompt: false, installed: true });
+    expect(await m.promptInstall()).toBe('unavailable'); // the event cannot be reused
+  });
+
+  it('standalone display mode counts as installed', () => {
+    const win = { matchMedia: () => ({ matches: true }), navigator: {} } as unknown as Window;
+    expect(isStandalone(win)).toBe(true);
+  });
+});
+
+describe('QR code', () => {
+  it('draws a square code with a quiet zone and dark modules', () => {
+    const { size, d } = qrPath('https://hasan-alsarraf.github.io/hesba/');
+    expect(size).toBeGreaterThanOrEqual(21 + 8);
+    expect(d).toMatch(/^M4 4h1v1h-1z/); // the top-left finder pattern starts right after the quiet zone
   });
 });
 

@@ -9,6 +9,7 @@ import { ChevronIcon, LogoMark, PlusIcon, TrashIcon } from '../components/icons'
 import { Sheet } from '../components/Sheet';
 import { SwipeRow } from '../components/SwipeRow';
 import { StaggerItem, StaggerList } from '../components/StaggerList';
+import { InstallHint } from '../install/InstallHint';
 import { PageHeader } from '../pages/PageHeader';
 import { useLive } from '../useLive';
 import { GroupForm } from './GroupForm';
@@ -63,6 +64,7 @@ export function GroupsPage() {
       {groups && groups.length > 0 && (
         <p data-testid="swipe-hint" className="mt-3 select-none px-1 text-center text-xs text-muted">{t('home.swipeHint')}</p>
       )}
+      {groups && <InstallHint />}
       {archived.length > 0 && (
         <section className="mt-8" aria-label={t('home.archived')}>
           <h2 className="mb-3 text-sm font-semibold text-muted">{t('home.archived')}</h2>
