@@ -1,7 +1,8 @@
 import { getSetting, setSetting } from './repo';
 import { createStore, RemoteError, type Subscribable } from './sync';
 
-export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+/** Only files this app creates (the visible My Drive/Hesba folder): a non-sensitive scope. */
+export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GSI_URL = 'https://accounts.google.com/gsi/client';
 const TOKEN_KEY = 'hesba.gtoken';
 const SIGNED_IN_KEY = 'googleSignedIn';
@@ -9,7 +10,7 @@ const SIGNED_IN_KEY = 'googleSignedIn';
 export const isGoogleConfigured = (): boolean => Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 const clientId = (): string => import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 
-interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string }
+interface TokenResponse { access_token?: string; expires_in?: number | string; scope?: string; error?: string }
 interface TokenClient { requestAccessToken(o?: { prompt?: string }): void }
 interface GoogleOAuth2 {
   initTokenClient(c: {
@@ -22,7 +23,9 @@ interface GoogleOAuth2 {
 const oauth2 = (): GoogleOAuth2 | undefined =>
   (window as unknown as { google?: { accounts?: { oauth2?: GoogleOAuth2 } } }).google?.accounts?.oauth2;
 
-interface StoredToken { token: string; exp: number }
+const hasScope = (granted: string): boolean => granted.split(' ').includes(GOOGLE_SCOPE);
+
+interface StoredToken { token: string; exp: number; scope: string }
 let memory: StoredToken | null = null;
 
 /**
@@ -34,7 +37,10 @@ function loadStored(): StoredToken | null {
     try {
       const raw: unknown = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null');
       const t = raw as Partial<StoredToken> | null;
-      if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
+      // A token without the current scope (e.g. from the hidden-folder version) cannot reach the file: sign in again.
+      if (t && typeof t.token === 'string' && typeof t.exp === 'number' && typeof t.scope === 'string' && hasScope(t.scope)) {
+        memory = { token: t.token, exp: t.exp, scope: t.scope };
+      }
     } catch { /* localStorage unavailable or corrupt: treat as signed out */ }
   }
   if (memory && memory.exp <= Date.now()) saveToken(null);
@@ -108,7 +114,10 @@ export async function signIn(): Promise<void> {
     }).requestAccessToken();
   });
   if (res.error || !res.access_token) throw new Error(res.error ?? 'no_token');
-  saveToken({ token: res.access_token, exp: Date.now() + Number(res.expires_in ?? 3600) * 1000 });
+  // Google lets the user untick the Drive permission on the consent page: without it nothing can sync.
+  const scope = res.scope ?? GOOGLE_SCOPE;
+  if (!hasScope(scope)) { api.revoke(res.access_token); throw new Error('scope_denied'); }
+  saveToken({ token: res.access_token, exp: Date.now() + Number(res.expires_in ?? 3600) * 1000, scope });
   await setSetting(SIGNED_IN_KEY, true);
   signedIn.set(true);
 }

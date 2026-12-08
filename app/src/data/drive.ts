@@ -2,10 +2,17 @@ import type { Snapshot } from '../core/merge';
 import { RemoteError, type RemoteStore } from './sync';
 
 export const DRIVE_FILE_NAME = 'hesba-data.json';
+export const DRIVE_FOLDER_NAME = 'Hesba';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
-/** Drive appDataFolder store: a single hidden file, hesba-data.json. Errors surface as RemoteError(status). */
+/**
+ * Google Drive store with the drive.file scope: one visible file, My Drive/Hesba/hesba-data.json,
+ * that the user can see, download and import as a backup. drive.file only lets the app see files
+ * it created itself, so the search below never touches the user's other files.
+ * Errors surface as RemoteError(status).
+ */
 export function createDriveStore(_clientId: string, getToken: () => Promise<string>): RemoteStore {
   let fileId: string | null = null;
 
@@ -16,22 +23,38 @@ export function createDriveStore(_clientId: string, getToken: () => Promise<stri
     return res;
   }
 
-  async function findId(): Promise<string | null> {
-    if (fileId) return fileId;
-    const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}'`);
-    const res = await call(`${API}?spaces=appDataFolder&q=${q}&orderBy=createdTime&fields=files(id)`);
+  /** Oldest non-trashed match of `q` among the files this app created, or null. */
+  async function findOne(q: string): Promise<string | null> {
+    const res = await call(`${API}?q=${encodeURIComponent(`${q} and trashed=false`)}&spaces=drive&orderBy=createdTime&fields=files(id)`);
     if (res.status === 404) throw new RemoteError(404);
-    const files = ((await res.json()) as { files?: { id: string }[] }).files ?? [];
-    fileId = files[0]?.id ?? null;
+    return ((await res.json()) as { files?: { id: string }[] }).files?.[0]?.id ?? null;
+  }
+
+  async function findId(): Promise<string | null> {
+    // By name only: the file is still found if the user moved it out of the folder.
+    fileId ??= await findOne(`name='${DRIVE_FILE_NAME}'`);
     return fileId;
   }
 
+  async function folderId(): Promise<string> {
+    const found = await findOne(`name='${DRIVE_FOLDER_NAME}' and mimeType='${FOLDER_MIME}'`);
+    if (found) return found;
+    const res = await call(`${API}?fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: FOLDER_MIME }),
+    });
+    const id = ((await res.json()) as { id?: string }).id;
+    if (!res.ok || !id) throw new RemoteError(res.status);
+    return id;
+  }
+
   async function upload(id: string | null, s: Snapshot): Promise<Response> {
-    const meta = id ? {} : { name: DRIVE_FILE_NAME, parents: ['appDataFolder'] };
+    const meta = id ? {} : { name: DRIVE_FILE_NAME, parents: [await folderId()], mimeType: 'application/json' };
     const body = new FormData();
     body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
     body.append('file', new Blob([JSON.stringify(s)], { type: 'application/json' }));
-    return call(id ? `${UPLOAD}/${id}?uploadType=multipart` : `${UPLOAD}?uploadType=multipart`, { method: id ? 'PATCH' : 'POST', body });
+    return call(id ? `${UPLOAD}/${id}?uploadType=multipart&fields=id` : `${UPLOAD}?uploadType=multipart&fields=id`, { method: id ? 'PATCH' : 'POST', body });
   }
 
   return {

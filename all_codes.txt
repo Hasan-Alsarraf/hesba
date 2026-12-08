@@ -1269,10 +1269,17 @@ import type { Snapshot } from '../core/merge';
 import { RemoteError, type RemoteStore } from './sync';
 
 export const DRIVE_FILE_NAME = 'hesba-data.json';
+export const DRIVE_FOLDER_NAME = 'Hesba';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
-/** Drive appDataFolder store: a single hidden file, hesba-data.json. Errors surface as RemoteError(status). */
+/**
+ * Google Drive store with the drive.file scope: one visible file, My Drive/Hesba/hesba-data.json,
+ * that the user can see, download and import as a backup. drive.file only lets the app see files
+ * it created itself, so the search below never touches the user's other files.
+ * Errors surface as RemoteError(status).
+ */
 export function createDriveStore(_clientId: string, getToken: () => Promise<string>): RemoteStore {
   let fileId: string | null = null;
 
@@ -1283,22 +1290,38 @@ export function createDriveStore(_clientId: string, getToken: () => Promise<stri
     return res;
   }
 
-  async function findId(): Promise<string | null> {
-    if (fileId) return fileId;
-    const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}'`);
-    const res = await call(`${API}?spaces=appDataFolder&q=${q}&orderBy=createdTime&fields=files(id)`);
+  /** Oldest non-trashed match of `q` among the files this app created, or null. */
+  async function findOne(q: string): Promise<string | null> {
+    const res = await call(`${API}?q=${encodeURIComponent(`${q} and trashed=false`)}&spaces=drive&orderBy=createdTime&fields=files(id)`);
     if (res.status === 404) throw new RemoteError(404);
-    const files = ((await res.json()) as { files?: { id: string }[] }).files ?? [];
-    fileId = files[0]?.id ?? null;
+    return ((await res.json()) as { files?: { id: string }[] }).files?.[0]?.id ?? null;
+  }
+
+  async function findId(): Promise<string | null> {
+    // By name only: the file is still found if the user moved it out of the folder.
+    fileId ??= await findOne(`name='${DRIVE_FILE_NAME}'`);
     return fileId;
   }
 
+  async function folderId(): Promise<string> {
+    const found = await findOne(`name='${DRIVE_FOLDER_NAME}' and mimeType='${FOLDER_MIME}'`);
+    if (found) return found;
+    const res = await call(`${API}?fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: FOLDER_MIME }),
+    });
+    const id = ((await res.json()) as { id?: string }).id;
+    if (!res.ok || !id) throw new RemoteError(res.status);
+    return id;
+  }
+
   async function upload(id: string | null, s: Snapshot): Promise<Response> {
-    const meta = id ? {} : { name: DRIVE_FILE_NAME, parents: ['appDataFolder'] };
+    const meta = id ? {} : { name: DRIVE_FILE_NAME, parents: [await folderId()], mimeType: 'application/json' };
     const body = new FormData();
     body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
     body.append('file', new Blob([JSON.stringify(s)], { type: 'application/json' }));
-    return call(id ? `${UPLOAD}/${id}?uploadType=multipart` : `${UPLOAD}?uploadType=multipart`, { method: id ? 'PATCH' : 'POST', body });
+    return call(id ? `${UPLOAD}/${id}?uploadType=multipart&fields=id` : `${UPLOAD}?uploadType=multipart&fields=id`, { method: id ? 'PATCH' : 'POST', body });
   }
 
   return {
@@ -1333,7 +1356,8 @@ app/src/data/googleAuth.ts
 import { getSetting, setSetting } from './repo';
 import { createStore, RemoteError, type Subscribable } from './sync';
 
-export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+/** Only files this app creates (the visible My Drive/Hesba folder): a non-sensitive scope. */
+export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GSI_URL = 'https://accounts.google.com/gsi/client';
 const TOKEN_KEY = 'hesba.gtoken';
 const SIGNED_IN_KEY = 'googleSignedIn';
@@ -1341,7 +1365,7 @@ const SIGNED_IN_KEY = 'googleSignedIn';
 export const isGoogleConfigured = (): boolean => Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 const clientId = (): string => import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 
-interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string }
+interface TokenResponse { access_token?: string; expires_in?: number | string; scope?: string; error?: string }
 interface TokenClient { requestAccessToken(o?: { prompt?: string }): void }
 interface GoogleOAuth2 {
   initTokenClient(c: {
@@ -1354,7 +1378,9 @@ interface GoogleOAuth2 {
 const oauth2 = (): GoogleOAuth2 | undefined =>
   (window as unknown as { google?: { accounts?: { oauth2?: GoogleOAuth2 } } }).google?.accounts?.oauth2;
 
-interface StoredToken { token: string; exp: number }
+const hasScope = (granted: string): boolean => granted.split(' ').includes(GOOGLE_SCOPE);
+
+interface StoredToken { token: string; exp: number; scope: string }
 let memory: StoredToken | null = null;
 
 /**
@@ -1366,7 +1392,10 @@ function loadStored(): StoredToken | null {
     try {
       const raw: unknown = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null');
       const t = raw as Partial<StoredToken> | null;
-      if (t && typeof t.token === 'string' && typeof t.exp === 'number') memory = { token: t.token, exp: t.exp };
+      // A token without the current scope (e.g. from the hidden-folder version) cannot reach the file: sign in again.
+      if (t && typeof t.token === 'string' && typeof t.exp === 'number' && typeof t.scope === 'string' && hasScope(t.scope)) {
+        memory = { token: t.token, exp: t.exp, scope: t.scope };
+      }
     } catch { /* localStorage unavailable or corrupt: treat as signed out */ }
   }
   if (memory && memory.exp <= Date.now()) saveToken(null);
@@ -1440,7 +1469,10 @@ export async function signIn(): Promise<void> {
     }).requestAccessToken();
   });
   if (res.error || !res.access_token) throw new Error(res.error ?? 'no_token');
-  saveToken({ token: res.access_token, exp: Date.now() + Number(res.expires_in ?? 3600) * 1000 });
+  // Google lets the user untick the Drive permission on the consent page: without it nothing can sync.
+  const scope = res.scope ?? GOOGLE_SCOPE;
+  if (!hasScope(scope)) { api.revoke(res.access_token); throw new Error('scope_denied'); }
+  saveToken({ token: res.access_token, exp: Date.now() + Number(res.expires_in ?? 3600) * 1000, scope });
   await setSetting(SIGNED_IN_KEY, true);
   signedIn.set(true);
 }
@@ -2372,12 +2404,13 @@ app/src/guide/ar.md
 
 من **الإعدادات** ثم **المزامنة والنسخ الاحتياطي**.
 
-**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج ملفاً واحداً في مجلد خاص به داخل حسابك أنت (مخفي في Google Drive، وApps/Hesba في Dropbox)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
+**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج ملفاً واحداً في مجلد خاص به داخل حسابك أنت (مجلد Hesba في «ملفاتي» على Google Drive، وApps/Hesba في Dropbox)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
 
 - **الدمج سجلاً بسجل:** يؤخذ من كل سجل الأحدث تعديلاً، فلا تُستبدل بيانات أحدث بأقدم، حتى لو عدّلت على جهازين بلا إنترنت. والمحذوف لا يعود.
 - بلا إنترنت: كل شيء يعمل، والمزامنة تنتظر.
 - إذا انتهت الجلسة (في Google كل ساعة تقريباً) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
 - إذا مسحت بيانات المتصفح أو غيّرت جهازك، اربط نفس الخدمة بالحساب نفسه فتعود بياناتك.
+- **الاسترداد يدوياً:** الملف `hesba-data.json` في مجلد البرنامج نسخة كاملة ظاهرة. نزّله من Google Drive أو Dropbox، ثم في حسبة اضغط **استيراد نسخة** واختره. يُدمج مع بياناتك ولا يمسح شيئاً.
 - لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
 **نسخة احتياطية يدوية:**
@@ -2529,12 +2562,13 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (hidden in Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (the Hesba folder in My Drive on Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
 - **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
 - Offline: everything works and syncing waits.
 - When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
+- **Manual restore:** the file `hesba-data.json` in the app's folder is a full, visible copy. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
@@ -2826,11 +2860,11 @@ app/src/i18n/ar.json
               "اضغط زر «ربط Google Drive» في أسفل هذه الصفحة.",
               "تفتح نافذة Google: اختر حسابك، أو سجّل الدخول ببريدك Gmail وكلمة المرور.",
               "إذا ظهرت رسالة «Google لم يتحقق من هذا التطبيق» اضغط «خيارات متقدمة» (Advanced) ثم «الانتقال إلى Hesba».",
-              "اضغط «متابعة» أو «سماح» (Allow) ليحفظ البرنامج ملفه في حسابك.",
+              "في صفحة الصلاحيات اترك خيار Google Drive مُعلَّماً بعلامة صح، ثم اضغط «متابعة» أو «سماح» (Allow) ليحفظ البرنامج ملفه في حسابك.",
               "تُغلق النافذة وترجع لحسبة، وتظهر «متزامن» ✓ مع أيقونة سحابة خضراء في الأعلى."
             ],
             "notes": [
-              "تُحفظ البيانات في مجلد مخفي خاص بالبرنامج داخل Google Drive، لا يظهر بين ملفاتك.",
+              "تُحفظ البيانات في ملف hesba-data.json داخل مجلد ظاهر باسم Hesba في «ملفاتي» على Google Drive. البرنامج لا يرى إلا الملفات التي أنشأها هو.",
               "تنتهي جلسة Google كل ساعة تقريباً. عندها تصبح أيقونة السحابة في الأعلى حمراء: اضغطها مرة واحدة لتسجيل الدخول وتكمل المزامنة.",
               "على الآيفون: إذا لم تفتح نافذة Google، افتح الإعدادات ← Safari وأوقف «حظر النوافذ المنبثقة»."
             ]
@@ -2845,7 +2879,7 @@ app/src/i18n/ar.json
               "ترجع تلقائياً إلى حسبة وتظهر رسالة «تم ربط Dropbox»."
             ],
             "notes": [
-              "يُنشئ Dropbox مجلداً باسم Apps/Hesba، والبرنامج لا يستطيع رؤية أي ملف خارجه.",
+              "تُحفظ البيانات في ملف hesba-data.json داخل مجلد ظاهر: Apps/Hesba في Dropbox. البرنامج لا يستطيع رؤية أي ملف خارجه.",
               "يبقى الربط فعّالاً، ولا تحتاج لتسجيل الدخول مرة أخرى على نفس الجهاز."
             ]
           }
@@ -3197,11 +3231,11 @@ app/src/i18n/en.json
               "Tap “Connect Google Drive” at the bottom of this page.",
               "A Google window opens: choose your account, or sign in with your Gmail address and password.",
               "If you see “Google hasn't verified this app”, tap “Advanced”, then “Go to Hesba”.",
-              "Tap “Continue” or “Allow” so the app can keep its file in your account.",
+              "On the permissions page keep the Google Drive option ticked, then tap “Continue” or “Allow” so the app can keep its file in your account.",
               "The window closes, you are back in Hesba, and it shows “Synced” ✓ with a green cloud at the top."
             ],
             "notes": [
-              "Data is kept in a hidden folder for this app inside Google Drive; it does not appear among your files.",
+              "Data is kept in the file hesba-data.json inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
               "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
               "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
             ]
@@ -3216,7 +3250,7 @@ app/src/i18n/en.json
               "You come back to Hesba automatically and see “Dropbox connected”."
             ],
             "notes": [
-              "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
+              "Data is kept in the file hesba-data.json inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
           }
@@ -8257,6 +8291,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const KEY = 'hesba.gtoken';
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const fresh = async () => {
   vi.resetModules();
   return import('../../src/data/googleAuth');
@@ -8266,16 +8301,25 @@ describe('Google token storage', () => {
   beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 
   it('a token saved before a relaunch (localStorage) is still used while it has not expired', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ token: 'tok', exp: Date.now() + 30 * 60_000 }));
+    localStorage.setItem(KEY, JSON.stringify({ token: 'tok', exp: Date.now() + 30 * 60_000, scope: SCOPE }));
     const { getToken } = await fresh();
     await expect(getToken()).resolves.toBe('tok');
   });
 
   it('an expired token is rejected with 401 and removed from storage', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ token: 'old', exp: Date.now() - 1000 }));
+    localStorage.setItem(KEY, JSON.stringify({ token: 'old', exp: Date.now() - 1000, scope: SCOPE }));
     const { getToken } = await fresh();
     await expect(getToken()).rejects.toMatchObject({ status: 401 });
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a token from the hidden-folder version (drive.appdata, or no scope saved) asks for sign-in again', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ token: 'a', exp: Date.now() + 30 * 60_000 }));
+    let m = await fresh();
+    await expect(m.getToken()).rejects.toMatchObject({ status: 401 });
+    localStorage.setItem(KEY, JSON.stringify({ token: 'b', exp: Date.now() + 30 * 60_000, scope: 'https://www.googleapis.com/auth/drive.appdata' }));
+    m = await fresh();
+    await expect(m.getToken()).rejects.toMatchObject({ status: 401 });
   });
 });
 
@@ -8898,28 +8942,44 @@ describe('drive store', () => {
   const snap: Snapshot = { schema: 1, groups: [], members: [], expenses: [], settlements: [], exportedAt: 1 };
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 
-  it('read returns null when no file exists, with the bearer token and appDataFolder', async () => {
+  it('read returns null when no file exists: searches by name among the files the app created (not trashed)', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ files: [] }));
     const st = createDriveStore('cid', async () => 'tok');
     expect(await st.read()).toBeNull();
     const [url, init] = f.mock.calls[0]!;
-    expect(String(url)).toContain('spaces=appDataFolder');
-    expect(String(url)).toContain(encodeURIComponent("name='hesba-data.json'"));
+    expect(String(url)).not.toContain('appDataFolder');
+    expect(decodeURIComponent(String(url))).toContain("name='hesba-data.json' and trashed=false");
     expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
-  it('write creates when missing, then PATCHes the cached id', async () => {
+  it('first write creates the visible Hesba folder, puts the file in it, then PATCHes the cached id', async () => {
     const f = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ files: [] })) // list
-      .mockResolvedValueOnce(json({ id: 'F1' })) // create
+      .mockResolvedValueOnce(json({ files: [] })) // find file
+      .mockResolvedValueOnce(json({ files: [] })) // find folder
+      .mockResolvedValueOnce(json({ id: 'DIR' })) // create folder
+      .mockResolvedValueOnce(json({ id: 'F1' })) // create file
       .mockResolvedValueOnce(json({ id: 'F1' })); // patch
     const st = createDriveStore('cid', async () => 'tok');
     await st.write(snap);
     await st.write(snap);
-    expect(f.mock.calls[1]![1]!.method).toBe('POST');
-    expect(String(f.mock.calls[2]![0])).toContain('/F1?uploadType=multipart');
-    expect(f.mock.calls[2]![1]!.method).toBe('PATCH');
+    expect(decodeURIComponent(String(f.mock.calls[1]![0]))).toContain("name='Hesba' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    expect(JSON.parse(f.mock.calls[2]![1]!.body as string)).toEqual({ name: 'Hesba', mimeType: 'application/vnd.google-apps.folder' });
+    const meta = JSON.parse(await ((f.mock.calls[3]![1]!.body as FormData).get('metadata') as Blob).text()) as { parents: string[]; name: string };
+    expect(meta).toMatchObject({ name: 'hesba-data.json', parents: ['DIR'] });
+    expect(f.mock.calls[3]![1]!.method).toBe('POST');
+    expect(String(f.mock.calls[4]![0])).toContain('/F1?uploadType=multipart');
+    expect(f.mock.calls[4]![1]!.method).toBe('PATCH');
+    expect(f).toHaveBeenCalledTimes(5);
+  });
+
+  it('reuses an existing Hesba folder instead of creating a second one', async () => {
+    const f = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ files: [] })) // find file (the user deleted it)
+      .mockResolvedValueOnce(json({ files: [{ id: 'DIR' }] })) // folder still there
+      .mockResolvedValueOnce(json({ id: 'F2' })); // create file
+    await createDriveStore('c', async () => 't').write(snap);
     expect(f).toHaveBeenCalledTimes(3);
+    expect(f.mock.calls[2]![1]!.method).toBe('POST');
   });
 
   it('stale cached id: 404 on read re-lists and returns the other file content', async () => {
@@ -8953,7 +9013,7 @@ describe('drive store', () => {
     await st.read().catch(() => {}); // list + (unparseable) read
     st.reset!();
     await st.read().catch(() => {});
-    expect(f.mock.calls.filter(([u]) => String(u).includes('spaces=appDataFolder'))).toHaveLength(2);
+    expect(f.mock.calls.filter(([u]) => decodeURIComponent(String(u)).includes("name='hesba-data.json'"))).toHaveLength(2);
   });
 
   it('HTTP 401 becomes RemoteError(401); getToken rejection propagates', async () => {

@@ -28,7 +28,7 @@
    - App home page: `https://hasan-alsarraf.github.io/hesba/`
    - Privacy policy: `https://hasan-alsarraf.github.io/hesba/privacy.html`
    - Save.
-3. **Data access ← Add or remove scopes** ← تأكد أن الموجود فقط: `.../auth/drive.appdata` ← Save.
+3. **Data access ← Add or remove scopes** ← تأكد أن الموجود فقط: `.../auth/drive.file` (يرى البرنامج ما ينشئه فقط: مجلد Hesba الظاهر) ← Save.
 4. **Clients ← Create client** (أو افتح العميل الموجود):
    - Application type: **Web application**.
    - Authorized JavaScript origins: `https://hasan-alsarraf.github.io`

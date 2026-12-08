@@ -179,11 +179,11 @@
               "Tap “Connect Google Drive” at the bottom of this page.",
               "A Google window opens: choose your account, or sign in with your Gmail address and password.",
               "If you see “Google hasn't verified this app”, tap “Advanced”, then “Go to Hesba”.",
-              "Tap “Continue” or “Allow” so the app can keep its file in your account.",
+              "On the permissions page keep the Google Drive option ticked, then tap “Continue” or “Allow” so the app can keep its file in your account.",
               "The window closes, you are back in Hesba, and it shows “Synced” ✓ with a green cloud at the top."
             ],
             "notes": [
-              "Data is kept in a hidden folder for this app inside Google Drive; it does not appear among your files.",
+              "Data is kept in the file hesba-data.json inside a visible folder named Hesba in My Drive. The app can only see files it created itself.",
               "The Google session ends about every hour. The cloud icon at the top then turns red: tap it once to sign in and sync continues.",
               "On iPhone: if the Google window does not open, go to Settings → Safari and turn off “Block Pop-ups”."
             ]
@@ -198,7 +198,7 @@
               "You come back to Hesba automatically and see “Dropbox connected”."
             ],
             "notes": [
-              "Dropbox creates a folder Apps/Hesba; the app cannot see any file outside it.",
+              "Data is kept in the file hesba-data.json inside a visible folder: Apps/Hesba in Dropbox. The app cannot see any file outside it.",
               "The connection stays active; you do not need to sign in again on the same device."
             ]
           }

@@ -27,7 +27,7 @@
 
 <article dir="rtl" lang="ar">
   <h1>سياسة الخصوصية</h1>
-  <p class="muted">آخر تحديث: 7 ديسمبر 2026</p>
+  <p class="muted">آخر تحديث: 8 ديسمبر 2026</p>
 
   <h2>باختصار</h2>
   <p>حسبة برنامج لتقسيم المصاريف المشتركة. لا يملك خادماً ولا قاعدة بيانات مركزية، ولا يجمع أي بيانات عنك، ولا يستخدم إعلانات أو تتبعاً أو إحصائيات.</p>
@@ -38,7 +38,7 @@
   <h2>المزامنة السحابية (اختيارية)</h2>
   <p>إذا ربطت البرنامج بخدمتك السحابية، يحفظ ملفاً واحداً (<code>hesba-data.json</code>) داخل حسابك أنت، وتنتقل البيانات مباشرة بين جهازك والخدمة دون المرور بأي خادم آخر. والصلاحية محصورة في مجلد خاص بالبرنامج فقط:</p>
   <ul>
-    <li><strong>Google Drive:</strong> صلاحية <code>drive.appdata</code> فقط: مجلد مخفي خاص بالبرنامج، ولا يستطيع البرنامج رؤية ملفاتك الأخرى.</li>
+    <li><strong>Google Drive:</strong> صلاحية <code>drive.file</code> فقط: ينشئ البرنامج مجلداً ظاهراً باسم <code>Hesba</code> في «ملفاتي»، ولا يستطيع رؤية أي ملف لم ينشئه هو.</li>
     <li><strong>Dropbox:</strong> صلاحية «مجلد التطبيق» فقط: <code>Apps/Hesba</code>.</li>
   </ul>
   <p>يُحفظ رمز الدخول على جهازك ليستمر الربط، ولا يُرسل لأي جهة غير الخدمة نفسها.</p>
@@ -50,7 +50,7 @@
   <h2>حذف بياناتك</h2>
   <ul>
     <li>من داخل البرنامج: احذف المجموعات، أو اضغط «فصل الخدمة» في الإعدادات.</li>
-    <li>Google Drive: من إعدادات Drive ← إدارة التطبيقات ← Hesba ← حذف بيانات التطبيق المخفية.</li>
+    <li>Google Drive: احذف المجلد <code>Hesba</code> من «ملفاتي»، ويمكنك إلغاء صلاحية التطبيق من إعدادات حساب Google ← الأمان ← التطبيقات المرتبطة.</li>
     <li>Dropbox: احذف المجلد <code>Apps/Hesba</code>، ويمكنك إلغاء صلاحية التطبيق من إعدادات حسابك.</li>
   </ul>
 
@@ -60,7 +60,7 @@
 
 <article dir="ltr" lang="en">
   <h1>Privacy policy</h1>
-  <p class="muted">Last updated: 7 December 2026</p>
+  <p class="muted">Last updated: 8 December 2026</p>
 
   <h2>In short</h2>
   <p>Hesba splits shared expenses. It has no server and no central database, collects no data about you, and uses no ads, tracking or analytics.</p>
@@ -71,7 +71,7 @@
   <h2>Cloud sync (optional)</h2>
   <p>If you connect your own cloud storage, Hesba keeps one file (<code>hesba-data.json</code>) inside your own account. Data travels directly between your device and that service, through no other server. Access is limited to a folder for this app only:</p>
   <ul>
-    <li><strong>Google Drive:</strong> the <code>drive.appdata</code> scope only: a hidden app folder; Hesba cannot see your other files.</li>
+    <li><strong>Google Drive:</strong> the <code>drive.file</code> scope only: Hesba creates a visible folder named <code>Hesba</code> in My Drive and cannot see any file it did not create.</li>
     <li><strong>Dropbox:</strong> "App folder" access only: <code>Apps/Hesba</code>.</li>
   </ul>
   <p>The sign-in token is stored on your device to keep you connected and is sent to no one but that service.</p>
@@ -83,7 +83,7 @@
   <h2>Deleting your data</h2>
   <ul>
     <li>In the app: delete groups, or tap "Disconnect" in Settings.</li>
-    <li>Google Drive: Drive settings → Manage apps → Hesba → Delete hidden app data.</li>
+    <li>Google Drive: delete the <code>Hesba</code> folder from My Drive; you can also remove the app's access in your Google Account → Security → Third-party connections.</li>
     <li>Dropbox: delete the <code>Apps/Hesba</code> folder; you can also remove the app's access in your account settings.</li>
   </ul>
 

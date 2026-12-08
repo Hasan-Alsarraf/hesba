@@ -15,7 +15,7 @@
 3. **APIs & Services ← OAuth consent screen** (أو Google Auth Platform ← Branding):
    - User type: **External**، اسم التطبيق `Hesba`، بريد الدعم بريدك.
    - **Audience / Test users ← Add users** ← أضف بريدك في Gmail. اترك الحالة **Testing**.
-   - **Data access ← Add scopes** ← أضف `.../auth/drive.appdata` فقط.
+   - **Data access ← Add scopes** ← أضف `.../auth/drive.file` فقط.
 4. **Credentials ← Create credentials ← OAuth client ID**:
    - Application type: **Web application**، الاسم `Hesba Web`.
    - **Authorized JavaScript origins:** `https://<github-user>.github.io` و`http://localhost:5173`

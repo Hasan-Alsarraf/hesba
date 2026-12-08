@@ -252,28 +252,44 @@ describe('drive store', () => {
   const snap: Snapshot = { schema: 1, groups: [], members: [], expenses: [], settlements: [], exportedAt: 1 };
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 
-  it('read returns null when no file exists, with the bearer token and appDataFolder', async () => {
+  it('read returns null when no file exists: searches by name among the files the app created (not trashed)', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ files: [] }));
     const st = createDriveStore('cid', async () => 'tok');
     expect(await st.read()).toBeNull();
     const [url, init] = f.mock.calls[0]!;
-    expect(String(url)).toContain('spaces=appDataFolder');
-    expect(String(url)).toContain(encodeURIComponent("name='hesba-data.json'"));
+    expect(String(url)).not.toContain('appDataFolder');
+    expect(decodeURIComponent(String(url))).toContain("name='hesba-data.json' and trashed=false");
     expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
-  it('write creates when missing, then PATCHes the cached id', async () => {
+  it('first write creates the visible Hesba folder, puts the file in it, then PATCHes the cached id', async () => {
     const f = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ files: [] })) // list
-      .mockResolvedValueOnce(json({ id: 'F1' })) // create
+      .mockResolvedValueOnce(json({ files: [] })) // find file
+      .mockResolvedValueOnce(json({ files: [] })) // find folder
+      .mockResolvedValueOnce(json({ id: 'DIR' })) // create folder
+      .mockResolvedValueOnce(json({ id: 'F1' })) // create file
       .mockResolvedValueOnce(json({ id: 'F1' })); // patch
     const st = createDriveStore('cid', async () => 'tok');
     await st.write(snap);
     await st.write(snap);
-    expect(f.mock.calls[1]![1]!.method).toBe('POST');
-    expect(String(f.mock.calls[2]![0])).toContain('/F1?uploadType=multipart');
-    expect(f.mock.calls[2]![1]!.method).toBe('PATCH');
+    expect(decodeURIComponent(String(f.mock.calls[1]![0]))).toContain("name='Hesba' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    expect(JSON.parse(f.mock.calls[2]![1]!.body as string)).toEqual({ name: 'Hesba', mimeType: 'application/vnd.google-apps.folder' });
+    const meta = JSON.parse(await ((f.mock.calls[3]![1]!.body as FormData).get('metadata') as Blob).text()) as { parents: string[]; name: string };
+    expect(meta).toMatchObject({ name: 'hesba-data.json', parents: ['DIR'] });
+    expect(f.mock.calls[3]![1]!.method).toBe('POST');
+    expect(String(f.mock.calls[4]![0])).toContain('/F1?uploadType=multipart');
+    expect(f.mock.calls[4]![1]!.method).toBe('PATCH');
+    expect(f).toHaveBeenCalledTimes(5);
+  });
+
+  it('reuses an existing Hesba folder instead of creating a second one', async () => {
+    const f = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ files: [] })) // find file (the user deleted it)
+      .mockResolvedValueOnce(json({ files: [{ id: 'DIR' }] })) // folder still there
+      .mockResolvedValueOnce(json({ id: 'F2' })); // create file
+    await createDriveStore('c', async () => 't').write(snap);
     expect(f).toHaveBeenCalledTimes(3);
+    expect(f.mock.calls[2]![1]!.method).toBe('POST');
   });
 
   it('stale cached id: 404 on read re-lists and returns the other file content', async () => {
@@ -307,7 +323,7 @@ describe('drive store', () => {
     await st.read().catch(() => {}); // list + (unparseable) read
     st.reset!();
     await st.read().catch(() => {});
-    expect(f.mock.calls.filter(([u]) => String(u).includes('spaces=appDataFolder'))).toHaveLength(2);
+    expect(f.mock.calls.filter(([u]) => decodeURIComponent(String(u)).includes("name='hesba-data.json'"))).toHaveLength(2);
   });
 
   it('HTTP 401 becomes RemoteError(401); getToken rejection propagates', async () => {
