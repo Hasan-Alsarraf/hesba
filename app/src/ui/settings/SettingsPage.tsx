@@ -13,8 +13,13 @@ import { useSettings } from './useSettings';
 
 const LANGS: readonly Language[] = ['ar', 'en'];
 
+/** e.g. "الثلاثاء 8 ديسمبر 2026، 1:52 م" (Kuwait time, Latin digits as elsewhere in the app). */
+const releaseDate = (lang: string) => new Date(__BUILD_TIME__).toLocaleString(lang === 'ar' ? 'ar-KW-u-nu-latn' : 'en-GB', {
+  timeZone: 'Asia/Kuwait', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
 export function SettingsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { language, theme, setLanguage, setTheme } = useSettings();
 
   return (
@@ -59,9 +64,10 @@ export function SettingsPage() {
           {t('settings.privacy')}
         </a>
       </p>
-      <p className="mt-2 text-center text-xs text-muted" data-testid="app-version">
-        {t('settings.version', { version: __APP_VERSION__ })}
-      </p>
+      <div className="mt-3 text-center text-xs text-muted" data-testid="app-version">
+        <p className="font-semibold"><bdi dir="ltr">V {__APP_VERSION__}</bdi></p>
+        <p className="mt-0.5">{t('settings.released', { date: releaseDate(i18n.language) })}</p>
+      </div>
     </>
   );
 }

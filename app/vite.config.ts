@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -5,18 +6,15 @@ import { defineConfig } from 'vitest/config'
 
 const isVitest = Boolean(process.env.VITEST)
 
-/** Version shown in Settings: the build time in Kuwait, e.g. "2026.12.08-1352". */
-const APP_VERSION = (() => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kuwait', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(new Date()).map((x) => [x.type, x.value]))
-  return `${p.year}.${p.month}.${p.day}-${p.hour}${p.minute}`
-})()
+/** Shown in Settings: "V 1.0" from package.json (raise it there for each release), and the build time. */
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+const APP_VERSION = pkg.version.split('.').slice(0, 2).join('.')
+const BUILD_TIME = Date.now()
 
 // https://vite.dev/config/
 export default defineConfig({
   base: '/hesba/',
-  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
   build: {
     rolldownOptions: {
       output: {

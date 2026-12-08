@@ -11,5 +11,7 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
-/** Build time in Kuwait, e.g. "2026.12.08-1352" (vite.config.ts). */
+/** "1.0": major.minor of package.json (vite.config.ts). */
 declare const __APP_VERSION__: string;
+/** When this version was built (ms since epoch). */
+declare const __BUILD_TIME__: number;

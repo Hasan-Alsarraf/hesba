@@ -301,7 +301,7 @@ npm run build     # البناء / production build into app/dist
 {
   "name": "app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -3221,7 +3221,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "copied": "تم نسخ عنوان البريد",
       "subject": "حسبة: سؤال أو ملاحظة"
     },
-    "version": "حسبة · الإصدار {{version}}",
+    "released": "صدر في {{date}}",
     "privacy": "سياسة الخصوصية",
     "app": {
       "title": "التطبيق",
@@ -3678,7 +3678,7 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "copied": "Email address copied",
       "subject": "Hesba: a question or note"
     },
-    "version": "Hesba · version {{version}}",
+    "released": "Released {{date}}",
     "privacy": "Privacy policy",
     "app": {
       "title": "App",
@@ -7753,8 +7753,13 @@ import { useSettings } from './useSettings';
 
 const LANGS: readonly Language[] = ['ar', 'en'];
 
+/** e.g. "الثلاثاء 8 ديسمبر 2026، 1:52 م" (Kuwait time, Latin digits as elsewhere in the app). */
+const releaseDate = (lang: string) => new Date(__BUILD_TIME__).toLocaleString(lang === 'ar' ? 'ar-KW-u-nu-latn' : 'en-GB', {
+  timeZone: 'Asia/Kuwait', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
 export function SettingsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { language, theme, setLanguage, setTheme } = useSettings();
 
   return (
@@ -7799,9 +7804,10 @@ export function SettingsPage() {
           {t('settings.privacy')}
         </a>
       </p>
-      <p className="mt-2 text-center text-xs text-muted" data-testid="app-version">
-        {t('settings.version', { version: __APP_VERSION__ })}
-      </p>
+      <div className="mt-3 text-center text-xs text-muted" data-testid="app-version">
+        <p className="font-semibold"><bdi dir="ltr">V {__APP_VERSION__}</bdi></p>
+        <p className="mt-0.5">{t('settings.released', { date: releaseDate(i18n.language) })}</p>
+      </div>
     </>
   );
 }
@@ -8777,8 +8783,10 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
-/** Build time in Kuwait, e.g. "2026.12.08-1352" (vite.config.ts). */
+/** "1.0": major.minor of package.json (vite.config.ts). */
 declare const __APP_VERSION__: string;
+/** When this version was built (ms since epoch). */
+declare const __BUILD_TIME__: number;
 
 ```
 
@@ -12475,6 +12483,7 @@ describe('update state', () => {
 ## app/vite.config.ts
 
 ```ts
+import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -12482,18 +12491,15 @@ import { defineConfig } from 'vitest/config'
 
 const isVitest = Boolean(process.env.VITEST)
 
-/** Version shown in Settings: the build time in Kuwait, e.g. "2026.12.08-1352". */
-const APP_VERSION = (() => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kuwait', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(new Date()).map((x) => [x.type, x.value]))
-  return `${p.year}.${p.month}.${p.day}-${p.hour}${p.minute}`
-})()
+/** Shown in Settings: "V 1.0" from package.json (raise it there for each release), and the build time. */
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+const APP_VERSION = pkg.version.split('.').slice(0, 2).join('.')
+const BUILD_TIME = Date.now()
 
 // https://vite.dev/config/
 export default defineConfig({
   base: '/hesba/',
-  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
   build: {
     rolldownOptions: {
       output: {

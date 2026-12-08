@@ -225,7 +225,7 @@
       "copied": "Email address copied",
       "subject": "Hesba: a question or note"
     },
-    "version": "Hesba · version {{version}}",
+    "released": "Released {{date}}",
     "privacy": "Privacy policy",
     "app": {
       "title": "App",
