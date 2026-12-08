@@ -2607,6 +2607,8 @@ export function GuidePage() {
 
 لكل مجموعة ثلاثة تبويبات: **المصاريف** و**الأرصدة** و**التسوية**. وإذا انتهت الرحلة وتمت التسوية فيمكنك **أرشفة المجموعة** من شاشة تعديلها، فتبقى محفوظة في قسم المؤرشفة.
 
+**حذف مجموعة:** اسحب بطاقتها في الصفحة الرئيسية إلى اليمين واضغط **حذف**، أو افتحها واضغط **تعديل المجموعة** ثم **حذف المجموعة**. تُحذف من كل أجهزتك المتزامنة، ويمكنك استرجاعها متى شئت من **الإعدادات ← الرحلات المحذوفة**.
+
 ## الأفراد
 
 من داخل المجموعة اضغط **الأفراد** ثم **إضافة فرد**. الاسم مطلوب، ورقم الهاتف اختياري. إن كتبت الرقم بلا مفتاح دولة يُضاف **+965** تلقائياً.
@@ -2681,19 +2683,21 @@ export function GuidePage() {
 
 من **الإعدادات** ثم **المزامنة والنسخ الاحتياطي**.
 
-**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج ملفاً واحداً في مجلد خاص به داخل حسابك أنت (مجلد Hesba في «ملفاتي» على Google Drive، وApps/Hesba في Dropbox)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
+**المزامنة السحابية:** اختر خدمتك: **Google Drive** أو **Dropbox**. عند الضغط على أي خدمة تظهر خطوات الربط بالتفصيل وزر الربط في أسفلها. سجّل الدخول مرة على كل جهاز بنفس الحساب. يحفظ البرنامج كل رحلة في ملف مستقل باسمها وتاريخ إنشائها، داخل مجلد خاص به في حسابك أنت (مجلد Hesba في «ملفاتي» على Google Drive، وApps/Hesba في Dropbox)، ولا يرى بقية ملفاتك. تتم المزامنة عند فتح البرنامج، وبعد كل تعديل، وبزر **زامن الآن**. وتظهر حالتها في الأيقونة بالشريط العلوي.
 
-- **الدمج سجلاً بسجل:** يؤخذ من كل سجل الأحدث تعديلاً، فلا تُستبدل بيانات أحدث بأقدم، حتى لو عدّلت على جهازين بلا إنترنت. والمحذوف لا يعود.
+- **الدمج سجلاً بسجل:** يؤخذ من كل سجل الأحدث تعديلاً، فلا تُستبدل بيانات أحدث بأقدم، حتى لو عدّلت على جهازين بلا إنترنت. والمحذوف يبقى محذوفاً على كل الأجهزة حتى تسترجعه.
 - بلا إنترنت: كل شيء يعمل، والمزامنة تنتظر.
 - إذا انتهت الجلسة (في Google كل ساعة تقريباً) تصير أيقونة المزامنة في الشريط العلوي حمراء: **اضغط عليها** وسجّل الدخول لتستأنف المزامنة. وبياناتك على هذا الجهاز محفوظة في هذه الأثناء.
 - إذا مسحت بيانات المتصفح أو غيّرت جهازك، اربط نفس الخدمة بالحساب نفسه فتعود بياناتك.
 - **الاسترداد يدوياً:** لكل رحلة ملف ظاهر في مجلد البرنامج باسم الرحلة وتاريخ إنشائها، مثل `سفر - 2026-12-08.json`، وكل ملف نسخة كاملة لتلك الرحلة. نزّله من Google Drive أو Dropbox، ثم في حسبة اضغط **استيراد نسخة** واختره. يُدمج مع بياناتك ولا يمسح شيئاً.
 - **استرجاع رحلة محذوفة:** الرحلة المحذوفة لا تضيع. افتح **الإعدادات ← الرحلات المحذوفة** واضغط **استرجاع** بجانبها، فتعود بأعضائها ومصاريفها على كل أجهزتك. أو استورد ملف الرحلة عبر **استيراد نسخة**، فتعود رحلاته المحذوفة مباشرة، ويظهر زر **تراجع** لإلغاء ذلك.
+- الرحلات المحذوفة تُحفظ في الملف `hesba-deleted.json` لتعرف أجهزتك الأخرى بالحذف، فلا تحذفه من المجلد.
+- مستخدمو Dropbox من قبل هذا التحديث يُطلب منهم تسجيل الدخول مرة واحدة، لأن البرنامج صار يحتاج صلاحية رؤية قائمة ملفات مجلده.
 - لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
 **نسخة احتياطية يدوية:**
 - **تصدير نسخة كاملة:** يحفظ كل بياناتك في ملف JSON.
-- **استيراد نسخة:** يدمج الملف مع بياناتك بالطريقة نفسها، **ولا يمسح أي شيء** أبداً.
+- **استيراد نسخة:** يدمج الملف مع بياناتك بالطريقة نفسها، **ولا يمسح أي شيء** أبداً، ويعيد رحلات الملف إن كانت محذوفة.
 
 ## القفل بالرقم السري
 
@@ -2733,6 +2737,12 @@ export function GuidePage() {
 
 ### غيّرت الجهاز أو مُسحت بياناتي
 اربط نفس الخدمة السحابية بالحساب نفسه في **الإعدادات** فتعود البيانات. أو استورد النسخة الاحتياطية التي صدّرتها.
+
+### كيف أحصل على آخر إصدار من حسبة؟
+تلقائياً. عند فتح البرنامج يتحقق من وجود إصدار جديد ويُنزّله في الخلفية، ثم تظهر في الأعلى رسالة **إصدار جديد من حسبة جاهز**. اضغط **تحديث الآن** فيُعاد تحميل البرنامج في ثانية، أو **لاحقاً** فيعمل الإصدار الجديد في المرة القادمة التي تفتح فيها البرنامج. التحديث لا يمس بياناتك، ولا يظهر أثناء إدخال مصروف حتى لا يضيع ما تكتبه.
+
+### كيف أتواصل معكم؟
+للأسئلة والملاحظات راسلنا على البريد hsnalsarraf@hotmail.com.
 
 ```
 
@@ -2776,6 +2786,8 @@ In **Settings**, under **App**, tap **Share the app**: a QR code appears that a 
 4. Tap **Create**.
 
 Each group has three tabs: **Expenses**, **Balances** and **Settle up**. When the trip is over and settled you can **Archive group** from its edit screen; it stays saved in the Archived section.
+
+**Delete a group:** swipe its card on the home page to the left and tap **Delete**, or open it and tap **Edit group** then **Delete group**. It is deleted on all your synced devices, and you can bring it back any time from **Settings → Deleted trips**.
 
 ## Members
 
@@ -2851,19 +2863,21 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (the Hesba folder in My Drive on Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps each trip in its own file, named after the trip and the day it was created, in a folder of its own inside your account (the Hesba folder in My Drive on Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
-- **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
+- **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. A deleted item stays deleted on every device until you restore it.
 - Offline: everything works and syncing waits.
 - When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
 - **Manual restore:** each trip has a visible file in the app's folder named after the trip and the day it was created, e.g. `Trip - 2026-12-08.json`, and each file is a complete copy of that trip. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
 - **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Or import the trip's file with **Import backup**: its deleted trips come straight back, with an **Undo** button to cancel.
+- Deleted trips are kept in `hesba-deleted.json` so your other devices learn about the deletion; do not delete it from the folder.
+- Dropbox users from before this update are asked to sign in once more, because Hesba now needs to see the list of files in its folder.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
 - **Export full backup** saves all your data to a JSON file.
-- **Import backup** merges the file into your data the same way, and **never deletes anything**.
+- **Import backup** merges the file into your data the same way, **never deletes anything**, and brings back the file's trips if they were deleted.
 
 ## PIN lock
 
@@ -2903,6 +2917,12 @@ Deleting is only allowed for someone with no expenses or transfers. Use **Leave*
 
 ### I changed device or lost my data
 Connect the same cloud service with the same account in **Settings** and your data returns. Or import the backup you exported.
+
+### How do I get the latest version of Hesba?
+Automatically. When you open the app it checks for a new version and downloads it in the background, then **A new version of Hesba is ready** shows at the top. Tap **Update now** to reload in a second, or **Later** and the new version starts the next time you open the app. Updating never touches your data, and the message waits while you are entering an expense so nothing you type is lost.
+
+### How do I contact you?
+For questions and feedback, email hsnalsarraf@hotmail.com.
 
 ```
 
@@ -3198,6 +3218,12 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "title": "التطبيق",
       "body": "ثبّت حسبة على جهازك، أو أرسلها لأصحابك."
     }
+  },
+  "update": {
+    "title": "إصدار جديد من حسبة جاهز",
+    "body": "حدّث الآن لتحصل على آخر التحسينات. بياناتك لا تتأثر.",
+    "now": "تحديث الآن",
+    "later": "لاحقاً"
   },
   "notFound": {
     "title": "الصفحة غير موجودة",
@@ -3641,6 +3667,12 @@ export function inlineRuns(text: string): { text: string; bold: boolean }[] {
       "body": "Install Hesba on this device, or send it to your friends."
     }
   },
+  "update": {
+    "title": "A new version of Hesba is ready",
+    "body": "Update now to get the latest improvements. Your data is not affected.",
+    "now": "Update now",
+    "later": "Later"
+  },
   "notFound": {
     "title": "Page not found",
     "goHome": "Back to home"
@@ -3885,6 +3917,7 @@ import { requestPersistentStorage } from './data/persist'
 import { loadSettings } from './ui/settings/settingsStore'
 import { clearPin } from './ui/lock/lockStore'
 import { listenForInstall } from './ui/install/installState'
+import { setUpdateReady } from './ui/update/updateState'
 
 loadSettings().catch((err: unknown) => {
   // IndexedDB unavailable: keep the boot/default settings (already applied) and carry on.
@@ -3897,6 +3930,10 @@ startSync((r) => { if (r.ok && r.purpose === 'pinReset') void clearPin() })
 // Keep the browser's install event for our own "Install the app" buttons (it fires early).
 listenForInstall()
 
+// Look for new versions now, on every return to the screen and hourly (production only: the
+// dev server has no service worker).
+if (import.meta.env.PROD) void import('./ui/update/registerUpdates').then((m) => m.startUpdateChecks())
+
 // Ask the browser not to evict our local data on its own (best effort, silent).
 void requestPersistentStorage()
 
@@ -3908,7 +3945,7 @@ createRoot(document.getElementById('root')!).render(
 
 if (import.meta.env.DEV) {
   // Dev-only hook so e2e tests can seed and inspect data.
-  (window as unknown as { __hesba: unknown }).__hesba = { repo, listGroups, listMembers, listExpenses, listSettlements }
+  (window as unknown as { __hesba: unknown }).__hesba = { repo, listGroups, listMembers, listExpenses, listSettlements, setUpdateReady }
 }
 
 ```
@@ -3929,6 +3966,7 @@ import { RouteErrorPage } from './pages/RouteErrorPage';
 import { ReportPage } from './report/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
+import { UpdateBanner } from './update/UpdateBanner';
 
 const router = createHashRouter([
   {
@@ -3958,6 +3996,7 @@ export default function App() {
         <LockGate>
           <RouterProvider router={router} />
         </LockGate>
+        <UpdateBanner />
       </ToastProvider>
     </MotionConfig>
   );
@@ -8447,6 +8486,151 @@ export function SettleTab({ group, members, finance, settlements }: SettleTabPro
 
 ```
 
+## app/src/ui/update/UpdateBanner.tsx
+
+```tsx
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { applyUpdate, postponeUpdate, subscribeUpdate, updateReady } from './updateState';
+
+/** True while a sheet or the lock screen is open: the user is in the middle of something. */
+function useDialogOpen(): boolean {
+  const [open, setOpen] = useState(() => document.querySelector('[role="dialog"]') !== null);
+  useEffect(() => {
+    const obs = new MutationObserver(() => setOpen(document.querySelector('[role="dialog"]') !== null));
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+  return open;
+}
+
+/**
+ * "A new version of Hesba is ready" with Update now / Later. Waits while a sheet is open (an
+ * expense being typed), so updating never throws away unsaved input. Data is never touched: the
+ * update only swaps the app's code.
+ */
+export function UpdateBanner() {
+  const { t } = useTranslation();
+  const ready = useSyncExternalStore(subscribeUpdate, updateReady);
+  const busy = useDialogOpen();
+  const [updating, setUpdating] = useState(false);
+  const show = ready && !busy;
+
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={{ top: 'calc(0.75rem + var(--safe-top))' }}>
+      <AnimatePresence>
+        {show && (
+          <motion.div role="alert" data-testid="update-banner"
+            className="pointer-events-auto w-full max-w-md rounded-2xl border border-line bg-card-2 p-3 text-sm text-ink shadow-card"
+            initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}>
+            <div className="flex items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/15 text-lg" aria-hidden="true">✨</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{t('update.title')}</span>
+                <span className="block text-xs leading-relaxed text-muted">{t('update.body')}</span>
+              </span>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <button type="button" disabled={updating} data-testid="update-now"
+                onClick={() => { setUpdating(true); void applyUpdate(); }}
+                className="flex-1 rounded-xl bg-sunset px-3 py-2.5 font-bold text-on-accent disabled:opacity-60">
+                {t('update.now')}
+              </button>
+              <button type="button" onClick={postponeUpdate} className="rounded-xl border border-line px-4 py-2.5 font-semibold text-muted hover:text-ink">
+                {t('update.later')}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>,
+    document.body,
+  );
+}
+
+```
+
+## app/src/ui/update/registerUpdates.ts
+
+```ts
+import { registerSW } from 'virtual:pwa-register';
+import { setUpdateReady, UPDATE_CHECK_MS } from './updateState';
+
+/**
+ * Registers the service worker and looks for a new version when the app comes back to the screen
+ * and every hour while it stays open: an installed app on iPhone can live in the background for
+ * days and would otherwise only check when fully restarted. A found version downloads quietly and
+ * waits; the banner asks before switching, so nothing being typed is lost.
+ */
+export function startUpdateChecks(): void {
+  if (!('serviceWorker' in navigator)) return;
+  const update = registerSW({
+    onNeedRefresh() {
+      setUpdateReady(() => update(true));
+    },
+    onRegisteredSW(_url, reg) {
+      if (!reg) return;
+      const check = () => {
+        if (navigator.onLine && !reg.installing) void reg.update().catch(() => { /* offline or the site is down: try later */ });
+      };
+      window.setInterval(check, UPDATE_CHECK_MS);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    },
+  });
+}
+
+```
+
+## app/src/ui/update/updateState.ts
+
+```ts
+/**
+ * Whether a new version of the app is downloaded and waiting. The service-worker side
+ * (registerUpdates.ts) reports it here; the banner reads it. Kept free of the PWA virtual module
+ * so unit tests and the dev server can drive it.
+ */
+type Listener = () => void;
+
+let apply: (() => Promise<void>) | null = null;
+let ready = false;
+const listeners = new Set<Listener>();
+const notify = () => listeners.forEach((l) => l());
+
+/** A new version is waiting; `activate` switches to it and reloads the page. */
+export function setUpdateReady(activate: () => Promise<void>): void {
+  apply = activate;
+  ready = true;
+  notify();
+}
+
+export const updateReady = (): boolean => ready;
+
+export function subscribeUpdate(l: Listener): () => void {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
+
+/** "Later": hide until the next new version. The waiting one still starts on the next full open. */
+export function postponeUpdate(): void {
+  ready = false;
+  notify();
+}
+
+export async function applyUpdate(): Promise<void> {
+  ready = false;
+  notify();
+  if (apply) await apply();
+  else window.location.reload();
+}
+
+/** How often an open app asks the site for a new version (also on every return to the screen). */
+export const UPDATE_CHECK_MS = 60 * 60 * 1000;
+
+```
+
 ## app/src/ui/useLive.ts
 
 ```ts
@@ -11081,6 +11265,7 @@ declare global {
       listMembers: typeof import('../../src/data/repo').listMembers;
       listExpenses: typeof import('../../src/data/repo').listExpenses;
       listSettlements: typeof import('../../src/data/repo').listSettlements;
+      setUpdateReady: typeof import('../../src/ui/update/updateState').setUpdateReady;
     };
   }
 }
@@ -11443,6 +11628,38 @@ test('balances tab: nets, bars and WhatsApp links', async ({ page }) => {
   expect(decodeURIComponent(opened[0])).toContain('رحلة الشاليه');
   expect(opened[1].startsWith('https://wa.me/?text=')).toBe(true);
   expect(opened[2].startsWith('https://wa.me/?text=')).toBe(true);
+});
+
+```
+
+## app/tests/e2e/update.spec.ts
+
+```ts
+import { expect, test } from '@playwright/test';
+
+test('a new version shows "Update now", waits while a sheet is open, and Update now reloads', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'مجموعاتي' })).toBeVisible();
+  await expect(page.getByTestId('update-banner')).toHaveCount(0);
+
+  // The user is in the middle of creating a trip when the new version arrives: no banner yet.
+  await page.getByRole('button', { name: 'مجموعة جديدة' }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.evaluate(() => window.__hesba.setUpdateReady(async () => { (window as unknown as { __updated: boolean }).__updated = true; }));
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('update-banner')).toHaveCount(0);
+
+  // Sheet closed: the banner appears.
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  const banner = page.getByTestId('update-banner');
+  await expect(banner).toContainText('إصدار جديد من حسبة جاهز');
+
+  // Later hides it; a newer version brings it back; Update now activates.
+  await banner.getByRole('button', { name: 'لاحقاً' }).click();
+  await expect(banner).toHaveCount(0);
+  await page.evaluate(() => window.__hesba.setUpdateReady(async () => { (window as unknown as { __updated: boolean }).__updated = true; }));
+  await page.getByTestId('update-now').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __updated?: boolean }).__updated)).toBe(true);
 });
 
 ```
@@ -12042,6 +12259,34 @@ it('keeps focus in an input when the parent re-renders with a new inline onClose
 
 ```
 
+## app/tests/ui/update.test.ts
+
+```ts
+import { describe, expect, it, vi } from 'vitest';
+import { applyUpdate, postponeUpdate, setUpdateReady, subscribeUpdate, updateReady } from '../../src/ui/update/updateState';
+
+describe('update state', () => {
+  it('reports a waiting version, hides on Later, and Update now activates it', async () => {
+    const seen: boolean[] = [];
+    const off = subscribeUpdate(() => seen.push(updateReady()));
+    expect(updateReady()).toBe(false);
+    const activate = vi.fn(async () => {});
+    setUpdateReady(activate);
+    expect(updateReady()).toBe(true);
+    postponeUpdate();
+    expect(updateReady()).toBe(false);
+    expect(activate).not.toHaveBeenCalled();
+    setUpdateReady(activate);
+    await applyUpdate();
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(updateReady()).toBe(false);
+    off();
+    expect(seen).toEqual([true, false, true, false]);
+  });
+});
+
+```
+
 ## app/tsconfig.app.json
 
 ```json
@@ -12051,7 +12296,7 @@ it('keeps focus in an input when the parent re-renders with a new inline onClose
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
-    "types": ["vite/client", "node"],
+    "types": ["vite/client", "node", "vite-plugin-pwa/client"],
     "allowArbitraryExtensions": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
@@ -12151,7 +12396,10 @@ export default defineConfig({
     // The PWA plugin only matters for dev/build; keep it out of unit tests.
     !isVitest &&
       VitePWA({
-        registerType: 'autoUpdate',
+        // 'prompt': a new version waits until the user taps "Update now" (src/ui/update), never
+        // reloading under someone typing an expense. We register the worker ourselves.
+        registerType: 'prompt',
+        injectRegister: false,
         includeAssets: ['favicon.ico', 'icons/apple-touch-icon-180.png', 'icons/favicon-32.png'],
         manifest: {
           name: 'Hesba',

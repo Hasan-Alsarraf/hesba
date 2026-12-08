@@ -28,7 +28,10 @@ export default defineConfig({
     // The PWA plugin only matters for dev/build; keep it out of unit tests.
     !isVitest &&
       VitePWA({
-        registerType: 'autoUpdate',
+        // 'prompt': a new version waits until the user taps "Update now" (src/ui/update), never
+        // reloading under someone typing an expense. We register the worker ourselves.
+        registerType: 'prompt',
+        injectRegister: false,
         includeAssets: ['favicon.ico', 'icons/apple-touch-icon-180.png', 'icons/favicon-32.png'],
         manifest: {
           name: 'Hesba',

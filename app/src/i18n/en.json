@@ -223,6 +223,12 @@
       "body": "Install Hesba on this device, or send it to your friends."
     }
   },
+  "update": {
+    "title": "A new version of Hesba is ready",
+    "body": "Update now to get the latest improvements. Your data is not affected.",
+    "now": "Update now",
+    "later": "Later"
+  },
   "notFound": {
     "title": "Page not found",
     "goHome": "Back to home"

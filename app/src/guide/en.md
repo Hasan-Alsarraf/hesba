@@ -36,6 +36,8 @@ In **Settings**, under **App**, tap **Share the app**: a QR code appears that a 
 
 Each group has three tabs: **Expenses**, **Balances** and **Settle up**. When the trip is over and settled you can **Archive group** from its edit screen; it stays saved in the Archived section.
 
+**Delete a group:** swipe its card on the home page to the left and tap **Delete**, or open it and tap **Edit group** then **Delete group**. It is deleted on all your synced devices, and you can bring it back any time from **Settings → Deleted trips**.
+
 ## Members
 
 Inside the group tap **Members**, then **Add member**. A name is required and a phone number is optional. If you enter a number without a country code, **+965** is added automatically.
@@ -110,19 +112,21 @@ Inside the group tap **Report**. It shows a formatted page of expenses, balances
 
 Go to **Settings**, then **Sync and backup**.
 
-**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps one file in a folder of its own inside your account (the Hesba folder in My Drive on Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
+**Cloud sync:** choose your service: **Google Drive** or **Dropbox**. Tapping a service shows detailed connection steps with the connect button at the bottom. Sign in once on each device with the same account. Hesba keeps each trip in its own file, named after the trip and the day it was created, in a folder of its own inside your account (the Hesba folder in My Drive on Google Drive, Apps/Hesba in Dropbox); it cannot see your other files. Sync runs when the app opens, after each change, and with the **Sync now** button. Its status shows in the icon in the top bar.
 
-- **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. Deleted items do not come back.
+- **Record-by-record merge:** for every record the most recently edited version wins, so newer data is never replaced by older data, even if you edited on two devices offline. A deleted item stays deleted on every device until you restore it.
 - Offline: everything works and syncing waits.
 - When the session ends (with Google, about every hour) the sync icon in the top bar turns red: **tap it** and sign in to resume syncing. Your data on this device stays safe in the meantime.
 - If you clear browser data or switch devices, connect the same service with the same account and your data returns.
 - **Manual restore:** each trip has a visible file in the app's folder named after the trip and the day it was created, e.g. `Trip - 2026-12-08.json`, and each file is a complete copy of that trip. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
 - **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Or import the trip's file with **Import backup**: its deleted trips come straight back, with an **Undo** button to cancel.
+- Deleted trips are kept in `hesba-deleted.json` so your other devices learn about the deletion; do not delete it from the folder.
+- Dropbox users from before this update are asked to sign in once more, because Hesba now needs to see the list of files in its folder.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
 - **Export full backup** saves all your data to a JSON file.
-- **Import backup** merges the file into your data the same way, and **never deletes anything**.
+- **Import backup** merges the file into your data the same way, **never deletes anything**, and brings back the file's trips if they were deleted.
 
 ## PIN lock
 
@@ -162,3 +166,9 @@ Deleting is only allowed for someone with no expenses or transfers. Use **Leave*
 
 ### I changed device or lost my data
 Connect the same cloud service with the same account in **Settings** and your data returns. Or import the backup you exported.
+
+### How do I get the latest version of Hesba?
+Automatically. When you open the app it checks for a new version and downloads it in the background, then **A new version of Hesba is ready** shows at the top. Tap **Update now** to reload in a second, or **Later** and the new version starts the next time you open the app. Updating never touches your data, and the message waits while you are entering an expense so nothing you type is lost.
+
+### How do I contact you?
+For questions and feedback, email hsnalsarraf@hotmail.com.

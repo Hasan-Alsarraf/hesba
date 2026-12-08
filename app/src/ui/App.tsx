@@ -11,6 +11,7 @@ import { RouteErrorPage } from './pages/RouteErrorPage';
 import { ReportPage } from './report/ReportPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
+import { UpdateBanner } from './update/UpdateBanner';
 
 const router = createHashRouter([
   {
@@ -40,6 +41,7 @@ export default function App() {
         <LockGate>
           <RouterProvider router={router} />
         </LockGate>
+        <UpdateBanner />
       </ToastProvider>
     </MotionConfig>
   );

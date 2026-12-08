@@ -9,6 +9,7 @@ declare global {
       listMembers: typeof import('../../src/data/repo').listMembers;
       listExpenses: typeof import('../../src/data/repo').listExpenses;
       listSettlements: typeof import('../../src/data/repo').listSettlements;
+      setUpdateReady: typeof import('../../src/ui/update/updateState').setUpdateReady;
     };
   }
 }
