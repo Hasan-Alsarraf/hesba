@@ -29,7 +29,7 @@ test('settings shows the version and its release day and date (yyyy/mm/dd)', asy
   await page.goto('./#/settings');
   const v = page.getByTestId('app-version');
   await expect(v).toContainText('V 1.0');
-  await expect(v).toContainText(/صدر في (الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت) \d{4}\/\d{2}\/\d{2}/);
+  await expect(v).toContainText(/صدر في يوم (الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت) \d{4}\/\d{2}\/\d{2}/);
   await v.scrollIntoViewIfNeeded();
   await v.screenshot({ path: process.env.VERSION_SHOT ?? 'test-results/version.png' });
 });
