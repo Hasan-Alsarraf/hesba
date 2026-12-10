@@ -36,12 +36,6 @@ jobs:
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_DROPBOX_CLIENT_ID: ${{ vars.VITE_DROPBOX_CLIENT_ID }}
-      # The Drive sign-in test page is served at /hesba/spike/.
-      - name: Copy spike page
-        working-directory: .
-        run: |
-          mkdir -p app/dist/spike
-          cp -r spike/drive-test/. app/dist/spike/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

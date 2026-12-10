@@ -8,6 +8,8 @@
 - maskable-512: أندرويد يقصّ الأيقونة بأشكال مختلفة (دائرة، مربع مدوّر...)، فيوضع
   المحتوى داخل المنطقة الآمنة على خلفية الأيقونة الفاتحة.
 - favicon-32 و favicon.ico: لتبويب المتصفح.
+- Hesba.ico: أيقونة مجلد المشروع في ويندوز.
+- design/dropbox: أيقونات صفحة تطبيق Dropbox.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -61,3 +63,7 @@ print('done')
 
 # أيقونة اختصار سطح المكتب في ويندوز (Hesba.url يشير إليها): كل المقاسات التي يطلبها ويندوز.
 scaled(src, 256).save(ROOT / 'Hesba.ico', sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+
+# أيقونات صفحة تطبيق Dropbox (لوحة المطوّر ← Branding): 64 و120 و256، بخلفية كاملة لا شفافة.
+for px in (64, 120, 256):
+    scaled(flat(FRAME), px).convert('RGB').save(ROOT / 'design' / 'dropbox' / f'hesba-{px}.png', optimize=True)

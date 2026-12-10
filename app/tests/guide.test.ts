@@ -22,8 +22,8 @@ describe('guide markdown', () => {
   it('both languages cover the same sections in the same order', () => {
     const ar = parseGuide(readFileSync('src/guide/ar.md', 'utf8'));
     const en = parseGuide(readFileSync('src/guide/en.md', 'utf8'));
-    expect(ar.sections).toHaveLength(12);
-    expect(en.sections).toHaveLength(12);
-    expect(ar.sections.map((s) => s.blocks.length > 0)).toEqual(en.sections.map((s) => s.blocks.length > 0));
+    expect(ar.sections).toHaveLength(13);
+    expect(en.sections).toHaveLength(13);
+    expect(ar.sections.map((s) => s.blocks.map((b) => b.type))).toEqual(en.sections.map((s) => s.blocks.map((b) => b.type)));
   });
 });

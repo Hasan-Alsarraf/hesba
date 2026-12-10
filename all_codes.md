@@ -41,12 +41,6 @@ jobs:
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_DROPBOX_CLIENT_ID: ${{ vars.VITE_DROPBOX_CLIENT_ID }}
-      # The Drive sign-in test page is served at /hesba/spike/.
-      - name: Copy spike page
-        working-directory: .
-        run: |
-          mkdir -p app/dist/spike
-          cp -r spike/drive-test/. app/dist/spike/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -124,7 +118,7 @@ if errorlevel 1 (
   echo        git remote add origin https://github.com/اسم-حسابك/hesba.git
   echo   3. فعّل Settings ثم Pages ثم Source: GitHub Actions
   echo.
-  echo   الخطوات الكاملة في الملف: docs\google-setup.md
+  echo   الخطوات الكاملة في الملف: docs\cloud-setup.md
   goto :fail
 )
 
@@ -175,7 +169,7 @@ git add -A
 if errorlevel 1 ( echo [فشل] فشل git add. & goto :fail )
 git diff --cached --quiet
 if errorlevel 1 (
-  git commit -m "chore: release %TODAY%"
+  git commit -m "chore: نشر إصدار %TODAY%"
   if errorlevel 1 ( echo [فشل] فشل git commit. & goto :fail )
 ) else (
   echo لا توجد تغييرات جديدة للحفظ.
@@ -186,21 +180,19 @@ if errorlevel 1 (
   goto :fail
 )
 
-rem ---- 6. الرابط والاختصار ----
+rem ---- 6. فتح الموقع ----
+rem لا يُنشأ اختصار على سطح المكتب: ثبّت حسبة من المتصفح بزر «ثبّت التطبيق» ليكون برنامجاً مستقلاً.
 set "SITE="
 for /f "usebackq delims=" %%U in (`powershell -NoProfile -Command "$u=(git remote get-url origin).Trim(); if($u -match '[:/]([^/:]+)/([^/]+?)(\.git)?$'){ 'https://'+$matches[1].ToLower()+'.github.io/'+$matches[2]+'/' }"`) do set "SITE=%%U"
 if "%SITE%"=="" (
   echo [تنبيه] تعذّر استخراج رابط الموقع من عنوان المستودع. افتح الرابط يدوياً من تبويب Pages في GitHub.
   goto :done
 )
-set "HESBA_SITE=%SITE%"
-set "HESBA_ICO=%~dp0Hesba.ico"
-powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); Set-Content -Path (Join-Path $d 'Hesba.url') -Encoding ASCII -Value @('[InternetShortcut]',('URL='+$env:HESBA_SITE),('IconFile='+$env:HESBA_ICO),'IconIndex=0')"
-if errorlevel 1 ( echo [تنبيه] تعذّر إنشاء الاختصار على سطح المكتب. ) else ( echo تم إنشاء اختصار Hesba على سطح المكتب. )
 
 echo.
 echo تم الرفع. النشر على GitHub Pages يستغرق دقيقة أو دقيقتين.
 echo الرابط: %SITE%
+echo الأجهزة التي ثبّتت حسبة ستظهر لها رسالة «إصدار جديد من حسبة جاهز».
 start "" "%SITE%"
 
 :done
@@ -220,64 +212,76 @@ exit /b 1
 ## README.md
 
 ````markdown
-# Hesba (حسبة)
+# حسبة (Hesba)
 
-تطبيق ويب قابل للتثبيت (PWA) لتقسيم المصاريف المشتركة بالتساوي، يعمل بلا إنترنت ويُزامن مع Google Drive. الكود داخل `app/`.
+برنامج لتقسيم المصاريف المشتركة بالتساوي بين أفراد رحلة أو مجموعة، بالعربية أولاً. يعمل بلا إنترنت، ويُثبَّت على الآيفون والأندرويد والكمبيوتر من المتصفح مباشرة، ويُزامن مع Google Drive أو Dropbox في حساب المستخدم نفسه.
 
-An installable, offline-first PWA for splitting shared expenses equally (Arabic-first). Code lives in `app/`.
+- **الرابط:** https://hasan-alsarraf.github.io/hesba/
+- **الإصدار الحالي:** يظهر في أسفل صفحة الإعدادات (مثل «V 1.0 · صدر في يوم الثلاثاء 2026/12/08»). الرقم يُرفع من `app/package.json`.
+- **التواصل:** hsnalsarraf@hotmail.com
 
-## التشغيل / Running
+## محتويات المجلد
+
+| المسار | ما فيه |
+|---|---|
+| `app/` | البرنامج نفسه (React وTypeScript وVite). الكود في `app/src` والاختبارات في `app/tests`. |
+| `app/src/guide/` | دليل المستخدم بالعربية والإنجليزية (يظهر داخل البرنامج). |
+| `app/public/` | الأيقونات وصفحة سياسة الخصوصية. |
+| `design/` | الصورة الأصلية للأيقونة، وأيقونات صفحة تطبيق Dropbox. |
+| `scripts/make_icons.py` | يولّد كل الأيقونات من الصورة الأصلية: `python scripts/make_icons.py` |
+| `docs/specs.md` | مواصفات البرنامج والقرارات. |
+| `docs/cloud-setup.md` | إعداد Google Drive وDropbox (لصاحب البرنامج، مرة واحدة). |
+| `Build-Installer.bat` | الفحص والبناء والنشر بنقرة واحدة. |
+| `export_all_codes.py` | يجمع كل الأكواد في `all_codes.txt` و`all_codes.md`. |
+| `.github/workflows/deploy.yml` | النشر التلقائي على GitHub Pages عند كل رفع إلى `main`. |
+
+المجلدات `app/node_modules` و`app/dist` و`app/test-results` تُنشأ تلقائياً وليست جزءاً من النسخة الاحتياطية. يعيدها الأمر `npm ci` ثم `npm run build`.
+
+## النشر بنقرة واحدة
+
+شغّل `Build-Installer.bat` (نقرتان على الملف). ينفّذ بالترتيب، ويتوقف برسالة عربية عند أي فشل:
+
+تثبيت الحزم ← اختبارات الحساب ← اختبارات الواجهة ← البناء ← تصدير الأكواد ← الحفظ والرفع إلى `main` ← فتح الموقع.
+
+بعد الرفع ينشر GitHub البرنامج خلال دقيقة أو دقيقتين، وتظهر لكل من ثبّته رسالة «إصدار جديد من حسبة جاهز» مع زر «تحديث الآن».
+
+## التشغيل للتطوير
 
 ```
 cd app
-npm install
-npm run dev       # خادم التطوير / dev server (http://localhost:5173/hesba/)
-npm test          # اختبارات الحساب والبيانات / unit tests (Vitest)
-npm run e2e       # اختبارات الواجهة / UI tests (Playwright; first run: npx playwright install chromium)
-npm run build     # البناء / production build into app/dist
+npm ci            # تثبيت الحزم
+npm run dev       # خادم التطوير: http://localhost:5173/hesba/
+npm test          # اختبارات الحساب والبيانات
+npm run e2e       # اختبارات الواجهة (أول مرة: npx playwright install chromium)
+npm run build     # بناء نسخة النشر في app/dist
 ```
 
-لتفعيل المزامنة محلياً أنشئ `app/.env` بالسطر `VITE_GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com` (انظر `app/.env.example`).
+لتجربة المزامنة على جهازك انسخ `app/.env.example` باسم `app/.env` وضع المعرّفين.
 
-## الإعداد لأول مرة / First-time setup
+## التثبيت عند المستخدم
 
-1. أنشئ مستودعاً عاماً باسم `hesba` على GitHub، ثم اربطه: `git remote add origin https://github.com/<user>/hesba.git`
+- **الآيفون:** افتح الرابط في Safari ← المشاركة ← **إضافة إلى الشاشة الرئيسية**.
+- **أندرويد:** افتح الرابط في Chrome ← **ثبّت التطبيق**.
+- **الكمبيوتر:** افتح الرابط في Edge أو Chrome ← **ثبّت التطبيق** ← تثبيت.
+
+## إعداد مستودع جديد (مرة واحدة فقط)
+
+1. أنشئ مستودعاً عاماً باسم `hesba` في GitHub، واربطه: `git remote add origin https://github.com/<اسم-الحساب>/hesba.git`
 2. في المستودع: **Settings ← Pages ← Source: GitHub Actions**.
-3. أنشئ مشروع Google Cloud واحصل على Client ID (الخطوات في [`docs/google-setup.md`](docs/google-setup.md)).
-4. في المستودع: **Settings ← Secrets and variables ← Actions ← Variables** أضف متغيراً باسم `VITE_GOOGLE_CLIENT_ID` وقيمته الـ Client ID.
-5. أضف `https://<user>.github.io` إلى **Authorized JavaScript origins** في Google.
+3. في المستودع: **Settings ← Secrets and variables ← Actions ← Variables** أضف `VITE_GOOGLE_CLIENT_ID` و`VITE_DROPBOX_CLIENT_ID` (الخطوات في `docs/cloud-setup.md`).
 
-## النشر بنقرة واحدة / One-click release
+## فحوصات يدوية قبل إصدار كبير
 
-شغّل `Build-Installer.bat` (نقرتان على الملف). يقوم بالتالي ويتوقف برسالة عربية عند أي فشل:
+لا تغطيها الاختبارات الآلية:
 
-`npm ci` ← `npm test` ← `npx playwright test` ← `npm run build` ← `python export_all_codes.py` ← `git commit` + `git push` إلى `main`.
-
-الدفع إلى `main` يطلق `.github/workflows/deploy.yml` الذي يشغّل الاختبارات السريعة ويبني ويرفع `app/dist` إلى GitHub Pages
-(اختبارات Playwright لا تعمل في GitHub Actions، فهي تعمل محلياً داخل الملف). بعد الرفع يفتح الملف الرابط
-`https://<user>.github.io/hesba/` وينشئ اختصار `Hesba` على سطح المكتب بأيقونة `Hesba.ico`.
-يجب أن تكون على الفرع `main`.
-
-`export_all_codes.py` يكتب `all_codes.txt` و`all_codes.md` في الجذر (كل الأكواد في ملف واحد)، ويُحدَّثان مع كل نشر.
-
-## التثبيت / Installing
-
-- **الآيفون:** افتح الرابط في Safari ← مشاركة ← **إضافة إلى الشاشة الرئيسية**.
-- **ويندوز:** افتح الرابط في Edge أو Chrome ← أيقونة **تثبيت التطبيق** في شريط العنوان.
-
-## فحوصات يدوية / Manual checks
-
-هذه لا تغطيها الاختبارات الآلية:
-
-- [ ] تثبيت التطبيق على الآيفون وفتحه من الأيقونة.
-- [ ] وضع الطيران: إدخال مصروف بلا إنترنت، ثم إعادة الاتصال والتأكد من وصوله للابتوب (مزامنة Drive).
-- [ ] تسجيل الدخول بحساب Google داخل التطبيق المثبّت على الآيفون.
+- [ ] التثبيت على الآيفون وفتحه من الأيقونة، وظهور رسالة التحديث بعد نشر جديد.
+- [ ] وضع الطيران: إدخال مصروف بلا إنترنت، ثم وصوله لجهاز آخر بعد عودة الاتصال.
+- [ ] ربط Google Drive وDropbox من البرنامج المثبّت على الآيفون، وظهور ملف لكل رحلة في مجلد Hesba.
+- [ ] حذف رحلة ثم استرجاعها من «الرحلات المحذوفة».
 - [ ] واتساب: فتح الرسالة من الأرصدة والتسوية على الآيفون.
-- [ ] تصدير Excel وفتحه في Excel: الأسماء العربية متصلة والاتجاه من اليمين.
-- [ ] تقرير PDF: مشاركة ← "حفظ كـ PDF" وقراءة العربية.
-- [ ] القفل بالرقم السري بعد إغلاق التطبيق وإعادة فتحه.
-
-التفاصيل في `docs/specs.md` و`docs/plan.md`. / See `docs/specs.md` and `docs/plan.md`.
+- [ ] تصدير Excel وفتحه: الأسماء العربية متصلة والاتجاه من اليمين.
+- [ ] تقرير PDF: المشاركة ← «حفظ كـ PDF» وقراءة العربية.
+- [ ] القفل بالرقم السري بعد إغلاق البرنامج وإعادة فتحه.
 
 ````
 
@@ -2613,6 +2617,8 @@ export function GuidePage() {
 
 من داخل المجموعة اضغط **الأفراد** ثم **إضافة فرد**. الاسم مطلوب، ورقم الهاتف اختياري. إن كتبت الرقم بلا مفتاح دولة يُضاف **+965** تلقائياً.
 
+**الرقم من جهات الاتصال:** على أندرويد اضغط زر جهات الاتصال بجانب حقل الرقم واختر الاسم، فيُملأ الاسم والرقم معاً. وعلى الآيفون المس حقل الرقم ثم اضغط **AutoFill Contact** فوق لوحة المفاتيح واختر الاسم.
+
 - **الانضمام من الآن أو من البداية:** إذا كانت في المجموعة مصاريف سابقة، يسألك البرنامج عند إضافة فرد جديد. **من الآن** يعني أنه يشارك في المصاريف الجديدة فقط ولا يتغير شيء قبلها. **من البداية** يعني أنه يُضاف إلى المصاريف السابقة التي سُجّلت "للجميع"، وتُعاد أنصبتها. المصاريف التي خُصصت لأفراد معينين لا تتغير. وتظهر لك شاشة تؤكد عدد المصاريف المتأثرة قبل التنفيذ.
 - **المغادرة:** لا تمسح بياناته. يبقى الفرد بكل ما له وما عليه ويظهر في الأرصدة والتسوية، لكنه لا يُحدَّد تلقائياً في المصاريف الجديدة. ويمكنك **إعادته** في أي وقت.
 - **الحذف:** مسموح فقط لفرد ليس له أي مصروف أو تحويل. إن كان له سجل يمنعك البرنامج ويقترح المغادرة بدلاً من الحذف.
@@ -2692,12 +2698,24 @@ export function GuidePage() {
 - **الاسترداد يدوياً:** لكل رحلة ملف ظاهر في مجلد البرنامج باسم الرحلة وتاريخ إنشائها، مثل `سفر - 2026-12-08.json`، وكل ملف نسخة كاملة لتلك الرحلة. نزّله من Google Drive أو Dropbox، ثم في حسبة اضغط **استيراد نسخة** واختره. يُدمج مع بياناتك ولا يمسح شيئاً.
 - **استرجاع رحلة محذوفة:** الرحلة المحذوفة لا تضيع. افتح **الإعدادات ← الرحلات المحذوفة** واضغط **استرجاع** بجانبها، فتعود بأعضائها ومصاريفها على كل أجهزتك. أو استورد ملف الرحلة عبر **استيراد نسخة**، فتعود رحلاته المحذوفة مباشرة، ويظهر زر **تراجع** لإلغاء ذلك.
 - الرحلات المحذوفة تُحفظ في الملف `hesba-deleted.json` لتعرف أجهزتك الأخرى بالحذف، فلا تحذفه من المجلد.
-- مستخدمو Dropbox من قبل هذا التحديث يُطلب منهم تسجيل الدخول مرة واحدة، لأن البرنامج صار يحتاج صلاحية رؤية قائمة ملفات مجلده.
+- إذا طلب منك Dropbox تسجيل الدخول من جديد بعد تحديث، فسجّل الدخول مرة واحدة وتستمر المزامنة، فبعض التحديثات تحتاج صلاحية إضافية.
 - لتغيير الخدمة: اضغط **فصل الخدمة** ثم اختر الخدمة الأخرى. بياناتك تبقى على الجهاز وتُرفع للخدمة الجديدة.
 
 **نسخة احتياطية يدوية:**
 - **تصدير نسخة كاملة:** يحفظ كل بياناتك في ملف JSON.
 - **استيراد نسخة:** يدمج الملف مع بياناتك بالطريقة نفسها، **ولا يمسح أي شيء** أبداً، ويعيد رحلات الملف إن كانت محذوفة.
+
+## الإعدادات
+
+صفحة **الإعدادات** (أيقونة الإعدادات في الشريط العلوي) فيها بالترتيب:
+- **اللغة:** عربي أو English.
+- **المظهر:** داكن أو فاتح أو تلقائي يتبع إعداد جهازك.
+- **التطبيق:** تثبيت حسبة على جهازك، ومشاركتها مع أصحابك.
+- **المزامنة والنسخ الاحتياطي** (انظر القسم السابق).
+- **الرحلات المحذوفة:** استرجاع أي رحلة حذفتها.
+- **القفل بالرقم السري** (انظر القسم التالي).
+- **التواصل:** مراسلتنا بالبريد أو نسخ عنوانه.
+- وفي الأسفل: **سياسة الخصوصية**، ثم رقم الإصدار (مثل **V 1.0**) وتحته يوم وتاريخ صدوره.
 
 ## القفل بالرقم السري
 
@@ -2740,6 +2758,12 @@ export function GuidePage() {
 
 ### كيف أحصل على آخر إصدار من حسبة؟
 تلقائياً. عند فتح البرنامج يتحقق من وجود إصدار جديد ويُنزّله في الخلفية، ثم تظهر في الأعلى رسالة **إصدار جديد من حسبة جاهز**. اضغط **تحديث الآن** فيُعاد تحميل البرنامج في ثانية، أو **لاحقاً** فيعمل الإصدار الجديد في المرة القادمة التي تفتح فيها البرنامج. التحديث لا يمس بياناتك، ولا يظهر أثناء إدخال مصروف حتى لا يضيع ما تكتبه.
+
+### أين أرى رقم الإصدار؟
+في أسفل صفحة **الإعدادات**: رقم الإصدار (مثل **V 1.0**) وتحته يوم وتاريخ صدوره، مثل «صدر في يوم الثلاثاء 2026/12/08».
+
+### أريد حذف حسبة من الآيفون وإضافتها من جديد
+حذف البرنامج من الشاشة الرئيسية في الآيفون **يحذف بياناته من الجهاز** معه. لذلك قبل الحذف: افتح **الإعدادات** واضغط **زامن الآن** حتى تظهر «متزامن»، أو صدّر **نسخة كاملة**. بعد إضافته من Safari من جديد اربط نفس الخدمة السحابية بالحساب نفسه فتعود رحلاتك، أو استورد النسخة. وهذه أيضاً طريقة تغيير أيقونة حسبة على الآيفون إن تغيّر تصميمها، لأن الآيفون يحفظ الأيقونة لحظة الإضافة.
 
 ### كيف أتواصل معكم؟
 للأسئلة والملاحظات راسلنا على البريد hsnalsarraf@hotmail.com، أو من **الإعدادات ← التواصل** اضغط **راسلنا بالبريد**.
@@ -2792,6 +2816,8 @@ Each group has three tabs: **Expenses**, **Balances** and **Settle up**. When th
 ## Members
 
 Inside the group tap **Members**, then **Add member**. A name is required and a phone number is optional. If you enter a number without a country code, **+965** is added automatically.
+
+**Number from your contacts:** on Android tap the contacts button next to the number field and choose the name; the name and number are filled in together. On iPhone tap the number field, then tap **AutoFill Contact** above the keyboard and choose the name.
 
 - **Joining from now or from the start:** if the group already has expenses, Hesba asks when you add someone. **From now** means they share new expenses only and nothing earlier changes. **From the start** adds them to earlier expenses that were recorded for everyone and recalculates their shares. Expenses assigned to specific people do not change. A confirmation screen shows how many expenses are affected before anything happens.
 - **Leaving:** nothing is erased. The member keeps all their balances and still appears in balances and settling up, but is no longer selected by default in new expenses. You can **Rejoin** them at any time.
@@ -2872,12 +2898,24 @@ Go to **Settings**, then **Sync and backup**.
 - **Manual restore:** each trip has a visible file in the app's folder named after the trip and the day it was created, e.g. `Trip - 2026-12-08.json`, and each file is a complete copy of that trip. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
 - **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Or import the trip's file with **Import backup**: its deleted trips come straight back, with an **Undo** button to cancel.
 - Deleted trips are kept in `hesba-deleted.json` so your other devices learn about the deletion; do not delete it from the folder.
-- Dropbox users from before this update are asked to sign in once more, because Hesba now needs to see the list of files in its folder.
+- If Dropbox asks you to sign in again after an update, sign in once and syncing continues; some updates need an extra permission.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
 - **Export full backup** saves all your data to a JSON file.
 - **Import backup** merges the file into your data the same way, **never deletes anything**, and brings back the file's trips if they were deleted.
+
+## Settings
+
+The **Settings** page (the settings icon in the top bar) has, in order:
+- **Language:** عربي or English.
+- **Theme:** dark, light, or automatic (follows your device).
+- **App:** install Hesba on your device, and share it with friends.
+- **Sync & backup** (see the previous section).
+- **Deleted trips:** bring back any trip you deleted.
+- **PIN lock** (see the next section).
+- **Contact:** email us or copy the address.
+- At the bottom: the **Privacy policy**, then the version (e.g. **V 1.0**) with the day and date it was released below it.
 
 ## PIN lock
 
@@ -2920,6 +2958,12 @@ Connect the same cloud service with the same account in **Settings** and your da
 
 ### How do I get the latest version of Hesba?
 Automatically. When you open the app it checks for a new version and downloads it in the background, then **A new version of Hesba is ready** shows at the top. Tap **Update now** to reload in a second, or **Later** and the new version starts the next time you open the app. Updating never touches your data, and the message waits while you are entering an expense so nothing you type is lost.
+
+### Where do I see the version?
+At the bottom of **Settings**: the version (e.g. **V 1.0**) and, below it, the day and date it was released, e.g. “Released on Tuesday 2026/12/08”.
+
+### I want to remove Hesba from my iPhone and add it again
+Removing the app from the iPhone Home Screen **deletes its data on the device** too. So before removing it, open **Settings** and tap **Sync now** until it shows “Synced”, or export a **full backup**. After adding it again from Safari, connect the same cloud service with the same account and your trips come back, or import the backup. This is also how to get a new Hesba icon on iPhone if the design changes, since iPhone keeps the icon from the moment it was added.
 
 ### How do I contact you?
 For questions and feedback, email hsnalsarraf@hotmail.com, or in **Settings → Contact** tap **Email us**.
@@ -11927,9 +11971,9 @@ describe('guide markdown', () => {
   it('both languages cover the same sections in the same order', () => {
     const ar = parseGuide(readFileSync('src/guide/ar.md', 'utf8'));
     const en = parseGuide(readFileSync('src/guide/en.md', 'utf8'));
-    expect(ar.sections).toHaveLength(12);
-    expect(en.sections).toHaveLength(12);
-    expect(ar.sections.map((s) => s.blocks.length > 0)).toEqual(en.sections.map((s) => s.blocks.length > 0));
+    expect(ar.sections).toHaveLength(13);
+    expect(en.sections).toHaveLength(13);
+    expect(ar.sections.map((s) => s.blocks.map((b) => b.type))).toEqual(en.sections.map((s) => s.blocks.map((b) => b.type)));
   });
 });
 
@@ -12565,8 +12609,6 @@ export default defineConfig({
             '**/ibm-plex-sans-arabic-{arabic,latin,latin-ext}-*.woff2',
           ],
           navigateFallback: 'index.html',
-          // /hesba/spike/ is a separate static page, never the app shell.
-          navigateFallbackDenylist: [/\/spike\//],
         },
       }),
   ],

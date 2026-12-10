@@ -19,7 +19,7 @@
 
 ## 1) Google Drive
 
-مشروع Google Cloud موجود من قبل (انظر `docs/google-setup.md`). إن لم يكن، أنشئه من console.cloud.google.com باسم `Hesba` وفعّل **Google Drive API**.
+إن لم يكن مشروع Google Cloud موجوداً، أنشئه من console.cloud.google.com باسم `Hesba` وفعّل **Google Drive API**.
 
 1. افتح **console.cloud.google.com** ← اختر مشروع `Hesba` ← **Google Auth Platform** (أو APIs & Services ← OAuth consent screen).
 2. **Branding:**

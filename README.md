@@ -1,58 +1,70 @@
-# Hesba (حسبة)
+# حسبة (Hesba)
 
-تطبيق ويب قابل للتثبيت (PWA) لتقسيم المصاريف المشتركة بالتساوي، يعمل بلا إنترنت ويُزامن مع Google Drive. الكود داخل `app/`.
+برنامج لتقسيم المصاريف المشتركة بالتساوي بين أفراد رحلة أو مجموعة، بالعربية أولاً. يعمل بلا إنترنت، ويُثبَّت على الآيفون والأندرويد والكمبيوتر من المتصفح مباشرة، ويُزامن مع Google Drive أو Dropbox في حساب المستخدم نفسه.
 
-An installable, offline-first PWA for splitting shared expenses equally (Arabic-first). Code lives in `app/`.
+- **الرابط:** https://hasan-alsarraf.github.io/hesba/
+- **الإصدار الحالي:** يظهر في أسفل صفحة الإعدادات (مثل «V 1.0 · صدر في يوم الثلاثاء 2026/12/08»). الرقم يُرفع من `app/package.json`.
+- **التواصل:** hsnalsarraf@hotmail.com
 
-## التشغيل / Running
+## محتويات المجلد
+
+| المسار | ما فيه |
+|---|---|
+| `app/` | البرنامج نفسه (React وTypeScript وVite). الكود في `app/src` والاختبارات في `app/tests`. |
+| `app/src/guide/` | دليل المستخدم بالعربية والإنجليزية (يظهر داخل البرنامج). |
+| `app/public/` | الأيقونات وصفحة سياسة الخصوصية. |
+| `design/` | الصورة الأصلية للأيقونة، وأيقونات صفحة تطبيق Dropbox. |
+| `scripts/make_icons.py` | يولّد كل الأيقونات من الصورة الأصلية: `python scripts/make_icons.py` |
+| `docs/specs.md` | مواصفات البرنامج والقرارات. |
+| `docs/cloud-setup.md` | إعداد Google Drive وDropbox (لصاحب البرنامج، مرة واحدة). |
+| `Build-Installer.bat` | الفحص والبناء والنشر بنقرة واحدة. |
+| `export_all_codes.py` | يجمع كل الأكواد في `all_codes.txt` و`all_codes.md`. |
+| `.github/workflows/deploy.yml` | النشر التلقائي على GitHub Pages عند كل رفع إلى `main`. |
+
+المجلدات `app/node_modules` و`app/dist` و`app/test-results` تُنشأ تلقائياً وليست جزءاً من النسخة الاحتياطية. يعيدها الأمر `npm ci` ثم `npm run build`.
+
+## النشر بنقرة واحدة
+
+شغّل `Build-Installer.bat` (نقرتان على الملف). ينفّذ بالترتيب، ويتوقف برسالة عربية عند أي فشل:
+
+تثبيت الحزم ← اختبارات الحساب ← اختبارات الواجهة ← البناء ← تصدير الأكواد ← الحفظ والرفع إلى `main` ← فتح الموقع.
+
+بعد الرفع ينشر GitHub البرنامج خلال دقيقة أو دقيقتين، وتظهر لكل من ثبّته رسالة «إصدار جديد من حسبة جاهز» مع زر «تحديث الآن».
+
+## التشغيل للتطوير
 
 ```
 cd app
-npm install
-npm run dev       # خادم التطوير / dev server (http://localhost:5173/hesba/)
-npm test          # اختبارات الحساب والبيانات / unit tests (Vitest)
-npm run e2e       # اختبارات الواجهة / UI tests (Playwright; first run: npx playwright install chromium)
-npm run build     # البناء / production build into app/dist
+npm ci            # تثبيت الحزم
+npm run dev       # خادم التطوير: http://localhost:5173/hesba/
+npm test          # اختبارات الحساب والبيانات
+npm run e2e       # اختبارات الواجهة (أول مرة: npx playwright install chromium)
+npm run build     # بناء نسخة النشر في app/dist
 ```
 
-لتفعيل المزامنة محلياً أنشئ `app/.env` بالسطر `VITE_GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com` (انظر `app/.env.example`).
+لتجربة المزامنة على جهازك انسخ `app/.env.example` باسم `app/.env` وضع المعرّفين.
 
-## الإعداد لأول مرة / First-time setup
+## التثبيت عند المستخدم
 
-1. أنشئ مستودعاً عاماً باسم `hesba` على GitHub، ثم اربطه: `git remote add origin https://github.com/<user>/hesba.git`
+- **الآيفون:** افتح الرابط في Safari ← المشاركة ← **إضافة إلى الشاشة الرئيسية**.
+- **أندرويد:** افتح الرابط في Chrome ← **ثبّت التطبيق**.
+- **الكمبيوتر:** افتح الرابط في Edge أو Chrome ← **ثبّت التطبيق** ← تثبيت.
+
+## إعداد مستودع جديد (مرة واحدة فقط)
+
+1. أنشئ مستودعاً عاماً باسم `hesba` في GitHub، واربطه: `git remote add origin https://github.com/<اسم-الحساب>/hesba.git`
 2. في المستودع: **Settings ← Pages ← Source: GitHub Actions**.
-3. أنشئ مشروع Google Cloud واحصل على Client ID (الخطوات في [`docs/google-setup.md`](docs/google-setup.md)).
-4. في المستودع: **Settings ← Secrets and variables ← Actions ← Variables** أضف متغيراً باسم `VITE_GOOGLE_CLIENT_ID` وقيمته الـ Client ID.
-5. أضف `https://<user>.github.io` إلى **Authorized JavaScript origins** في Google.
+3. في المستودع: **Settings ← Secrets and variables ← Actions ← Variables** أضف `VITE_GOOGLE_CLIENT_ID` و`VITE_DROPBOX_CLIENT_ID` (الخطوات في `docs/cloud-setup.md`).
 
-## النشر بنقرة واحدة / One-click release
+## فحوصات يدوية قبل إصدار كبير
 
-شغّل `Build-Installer.bat` (نقرتان على الملف). يقوم بالتالي ويتوقف برسالة عربية عند أي فشل:
+لا تغطيها الاختبارات الآلية:
 
-`npm ci` ← `npm test` ← `npx playwright test` ← `npm run build` ← `python export_all_codes.py` ← `git commit` + `git push` إلى `main`.
-
-الدفع إلى `main` يطلق `.github/workflows/deploy.yml` الذي يشغّل الاختبارات السريعة ويبني ويرفع `app/dist` إلى GitHub Pages
-(اختبارات Playwright لا تعمل في GitHub Actions، فهي تعمل محلياً داخل الملف). بعد الرفع يفتح الملف الرابط
-`https://<user>.github.io/hesba/` وينشئ اختصار `Hesba` على سطح المكتب بأيقونة `Hesba.ico`.
-يجب أن تكون على الفرع `main`.
-
-`export_all_codes.py` يكتب `all_codes.txt` و`all_codes.md` في الجذر (كل الأكواد في ملف واحد)، ويُحدَّثان مع كل نشر.
-
-## التثبيت / Installing
-
-- **الآيفون:** افتح الرابط في Safari ← مشاركة ← **إضافة إلى الشاشة الرئيسية**.
-- **ويندوز:** افتح الرابط في Edge أو Chrome ← أيقونة **تثبيت التطبيق** في شريط العنوان.
-
-## فحوصات يدوية / Manual checks
-
-هذه لا تغطيها الاختبارات الآلية:
-
-- [ ] تثبيت التطبيق على الآيفون وفتحه من الأيقونة.
-- [ ] وضع الطيران: إدخال مصروف بلا إنترنت، ثم إعادة الاتصال والتأكد من وصوله للابتوب (مزامنة Drive).
-- [ ] تسجيل الدخول بحساب Google داخل التطبيق المثبّت على الآيفون.
+- [ ] التثبيت على الآيفون وفتحه من الأيقونة، وظهور رسالة التحديث بعد نشر جديد.
+- [ ] وضع الطيران: إدخال مصروف بلا إنترنت، ثم وصوله لجهاز آخر بعد عودة الاتصال.
+- [ ] ربط Google Drive وDropbox من البرنامج المثبّت على الآيفون، وظهور ملف لكل رحلة في مجلد Hesba.
+- [ ] حذف رحلة ثم استرجاعها من «الرحلات المحذوفة».
 - [ ] واتساب: فتح الرسالة من الأرصدة والتسوية على الآيفون.
-- [ ] تصدير Excel وفتحه في Excel: الأسماء العربية متصلة والاتجاه من اليمين.
-- [ ] تقرير PDF: مشاركة ← "حفظ كـ PDF" وقراءة العربية.
-- [ ] القفل بالرقم السري بعد إغلاق التطبيق وإعادة فتحه.
-
-التفاصيل في `docs/specs.md` و`docs/plan.md`. / See `docs/specs.md` and `docs/plan.md`.
+- [ ] تصدير Excel وفتحه: الأسماء العربية متصلة والاتجاه من اليمين.
+- [ ] تقرير PDF: المشاركة ← «حفظ كـ PDF» وقراءة العربية.
+- [ ] القفل بالرقم السري بعد إغلاق البرنامج وإعادة فتحه.

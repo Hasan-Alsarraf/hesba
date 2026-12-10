@@ -41,7 +41,7 @@ if errorlevel 1 (
   echo        git remote add origin https://github.com/اسم-حسابك/hesba.git
   echo   3. فعّل Settings ثم Pages ثم Source: GitHub Actions
   echo.
-  echo   الخطوات الكاملة في الملف: docs\google-setup.md
+  echo   الخطوات الكاملة في الملف: docs\cloud-setup.md
   goto :fail
 )
 
@@ -92,7 +92,7 @@ git add -A
 if errorlevel 1 ( echo [فشل] فشل git add. & goto :fail )
 git diff --cached --quiet
 if errorlevel 1 (
-  git commit -m "chore: release %TODAY%"
+  git commit -m "chore: نشر إصدار %TODAY%"
   if errorlevel 1 ( echo [فشل] فشل git commit. & goto :fail )
 ) else (
   echo لا توجد تغييرات جديدة للحفظ.
@@ -103,21 +103,19 @@ if errorlevel 1 (
   goto :fail
 )
 
-rem ---- 6. الرابط والاختصار ----
+rem ---- 6. فتح الموقع ----
+rem لا يُنشأ اختصار على سطح المكتب: ثبّت حسبة من المتصفح بزر «ثبّت التطبيق» ليكون برنامجاً مستقلاً.
 set "SITE="
 for /f "usebackq delims=" %%U in (`powershell -NoProfile -Command "$u=(git remote get-url origin).Trim(); if($u -match '[:/]([^/:]+)/([^/]+?)(\.git)?$'){ 'https://'+$matches[1].ToLower()+'.github.io/'+$matches[2]+'/' }"`) do set "SITE=%%U"
 if "%SITE%"=="" (
   echo [تنبيه] تعذّر استخراج رابط الموقع من عنوان المستودع. افتح الرابط يدوياً من تبويب Pages في GitHub.
   goto :done
 )
-set "HESBA_SITE=%SITE%"
-set "HESBA_ICO=%~dp0Hesba.ico"
-powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); Set-Content -Path (Join-Path $d 'Hesba.url') -Encoding ASCII -Value @('[InternetShortcut]',('URL='+$env:HESBA_SITE),('IconFile='+$env:HESBA_ICO),'IconIndex=0')"
-if errorlevel 1 ( echo [تنبيه] تعذّر إنشاء الاختصار على سطح المكتب. ) else ( echo تم إنشاء اختصار Hesba على سطح المكتب. )
 
 echo.
 echo تم الرفع. النشر على GitHub Pages يستغرق دقيقة أو دقيقتين.
 echo الرابط: %SITE%
+echo الأجهزة التي ثبّتت حسبة ستظهر لها رسالة «إصدار جديد من حسبة جاهز».
 start "" "%SITE%"
 
 :done

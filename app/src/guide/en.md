@@ -42,6 +42,8 @@ Each group has three tabs: **Expenses**, **Balances** and **Settle up**. When th
 
 Inside the group tap **Members**, then **Add member**. A name is required and a phone number is optional. If you enter a number without a country code, **+965** is added automatically.
 
+**Number from your contacts:** on Android tap the contacts button next to the number field and choose the name; the name and number are filled in together. On iPhone tap the number field, then tap **AutoFill Contact** above the keyboard and choose the name.
+
 - **Joining from now or from the start:** if the group already has expenses, Hesba asks when you add someone. **From now** means they share new expenses only and nothing earlier changes. **From the start** adds them to earlier expenses that were recorded for everyone and recalculates their shares. Expenses assigned to specific people do not change. A confirmation screen shows how many expenses are affected before anything happens.
 - **Leaving:** nothing is erased. The member keeps all their balances and still appears in balances and settling up, but is no longer selected by default in new expenses. You can **Rejoin** them at any time.
 - **Deleting:** only allowed for a member with no expenses or transfers. If they have any, Hesba blocks it and suggests letting them leave instead.
@@ -121,12 +123,24 @@ Go to **Settings**, then **Sync and backup**.
 - **Manual restore:** each trip has a visible file in the app's folder named after the trip and the day it was created, e.g. `Trip - 2026-12-08.json`, and each file is a complete copy of that trip. Download it from Google Drive or Dropbox, then in Hesba tap **Import backup** and pick it. It is merged with your data and nothing is erased.
 - **Bring back a deleted trip:** a deleted trip is not lost. Open **Settings → Deleted trips** and tap **Restore** next to it; it returns with its members and expenses on all your devices. Or import the trip's file with **Import backup**: its deleted trips come straight back, with an **Undo** button to cancel.
 - Deleted trips are kept in `hesba-deleted.json` so your other devices learn about the deletion; do not delete it from the folder.
-- Dropbox users from before this update are asked to sign in once more, because Hesba now needs to see the list of files in its folder.
+- If Dropbox asks you to sign in again after an update, sign in once and syncing continues; some updates need an extra permission.
 - To switch services: tap **Disconnect**, then choose the other service. Your data stays on the device and is uploaded to the new one.
 
 **Manual backup:**
 - **Export full backup** saves all your data to a JSON file.
 - **Import backup** merges the file into your data the same way, **never deletes anything**, and brings back the file's trips if they were deleted.
+
+## Settings
+
+The **Settings** page (the settings icon in the top bar) has, in order:
+- **Language:** عربي or English.
+- **Theme:** dark, light, or automatic (follows your device).
+- **App:** install Hesba on your device, and share it with friends.
+- **Sync & backup** (see the previous section).
+- **Deleted trips:** bring back any trip you deleted.
+- **PIN lock** (see the next section).
+- **Contact:** email us or copy the address.
+- At the bottom: the **Privacy policy**, then the version (e.g. **V 1.0**) with the day and date it was released below it.
 
 ## PIN lock
 
@@ -169,6 +183,12 @@ Connect the same cloud service with the same account in **Settings** and your da
 
 ### How do I get the latest version of Hesba?
 Automatically. When you open the app it checks for a new version and downloads it in the background, then **A new version of Hesba is ready** shows at the top. Tap **Update now** to reload in a second, or **Later** and the new version starts the next time you open the app. Updating never touches your data, and the message waits while you are entering an expense so nothing you type is lost.
+
+### Where do I see the version?
+At the bottom of **Settings**: the version (e.g. **V 1.0**) and, below it, the day and date it was released, e.g. “Released on Tuesday 2026/12/08”.
+
+### I want to remove Hesba from my iPhone and add it again
+Removing the app from the iPhone Home Screen **deletes its data on the device** too. So before removing it, open **Settings** and tap **Sync now** until it shows “Synced”, or export a **full backup**. After adding it again from Safari, connect the same cloud service with the same account and your trips come back, or import the backup. This is also how to get a new Hesba icon on iPhone if the design changes, since iPhone keeps the icon from the moment it was added.
 
 ### How do I contact you?
 For questions and feedback, email hsnalsarraf@hotmail.com, or in **Settings → Contact** tap **Email us**.
