@@ -39,7 +39,7 @@ export default defineConfig({
         // reloading under someone typing an expense. We register the worker ourselves.
         registerType: 'prompt',
         injectRegister: false,
-        includeAssets: ['favicon.ico', 'icons/apple-touch-icon-180.png', 'icons/favicon-32.png'],
+        includeAssets: ['favicon.ico', 'icons/apple-touch-icon-v2.png', 'icons/favicon-32.png'],
         manifest: {
           name: 'Hesba',
           short_name: 'حسبة',

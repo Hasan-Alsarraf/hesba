@@ -3,7 +3,7 @@
     python scripts/make_icons.py
 
 - icon-192 / icon-512 (purpose any): الصورة كما هي بزواياها الشفافة، لسطح المكتب وأندرويد.
-- apple-touch-icon-180: الآيفون لا يقبل الشفافية (تصير سوداء) ويقصّ الزوايا بنفسه بانحناء
+- apple-touch-icon-v2 (180×180؛ يتغيّر اسمه مع كل تصميم جديد لأن Safari يحتفظ بالقديمة): الآيفون لا يقبل الشفافية (تصير سوداء) ويقصّ الزوايا بنفسه بانحناء
   أكبر من إطار الصورة، فتُرسم له أيقونة خاصة بإطار كامل (انظر apple_icon).
 - maskable-512: أندرويد يقصّ الأيقونة بأشكال مختلفة (دائرة، مربع مدوّر...)، فيوضع
   المحتوى داخل المنطقة الآمنة على خلفية الأيقونة الفاتحة.
@@ -46,7 +46,7 @@ def apple_icon(px: int = 180) -> Image.Image:
     im.alpha_composite(scaled(words, side), ((big - side) // 2, (big - side) // 2))
     return scaled(im, px)
 
-apple_icon().convert('RGB').save(OUT / 'apple-touch-icon-180.png', optimize=True)
+apple_icon().convert('RGB').save(OUT / 'apple-touch-icon-v2.png', optimize=True)
 
 # الكتابة وحدها (بلا الإطار وزواياه) توضع في 72% من المساحة: داخل الدائرة الآمنة لأندرويد (80%).
 inner = src.crop((105, 105, size - 105, size - 105))
