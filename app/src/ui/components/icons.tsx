@@ -97,7 +97,7 @@ export const MenuDotsIcon = (p: IconProps) => (
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
     <img
-      src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
+      src={`${import.meta.env.BASE_URL}icons/icon-192-v2.png`}
       width={size}
       height={size}
       alt=""

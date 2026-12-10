@@ -39,7 +39,7 @@ export default defineConfig({
         // reloading under someone typing an expense. We register the worker ourselves.
         registerType: 'prompt',
         injectRegister: false,
-        includeAssets: ['favicon.ico', 'icons/apple-touch-icon-v2.png', 'icons/favicon-32.png'],
+        includeAssets: ['favicon.ico', 'icons/apple-touch-icon-v2.png', 'icons/favicon-32-v2.png'],
         manifest: {
           name: 'Hesba',
           short_name: 'حسبة',
@@ -53,9 +53,9 @@ export default defineConfig({
           start_url: './',
           scope: './',
           icons: [
-            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: 'icons/icon-192-v2.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: 'icons/icon-512-v2.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: 'icons/maskable-512-v2.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
         workbox: {

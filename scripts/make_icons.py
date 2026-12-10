@@ -30,7 +30,7 @@ def flat(bg) -> Image.Image:
     return base
 
 for px in (192, 512):
-    scaled(src, px).save(OUT / f'icon-{px}.png', optimize=True)
+    scaled(src, px).save(OUT / f'icon-{px}-v2.png', optimize=True)
 def apple_icon(px: int = 180) -> Image.Image:
     """الآيفون يقصّ الزوايا بانحناء أكبر من إطار الصورة فيقطعه، فتُرسم أيقونته من جديد:
     خلفية برتقالية كاملة، وبطاقة فاتحة مدوّرة مبتعدة عن الحواف (لا يصلها القصّ)، والكتابة
@@ -53,8 +53,8 @@ inner = src.crop((105, 105, size - 105, size - 105))
 mask = Image.new('RGBA', (512, 512), INNER)
 side = round(512 * 0.72)
 mask.alpha_composite(scaled(inner, side), ((512 - side) // 2, (512 - side) // 2))
-mask.convert('RGB').save(OUT / 'maskable-512.png', optimize=True)
+mask.convert('RGB').save(OUT / 'maskable-512-v2.png', optimize=True)
 
-scaled(src, 32).save(OUT / 'favicon-32.png', optimize=True)
+scaled(src, 32).save(OUT / 'favicon-32-v2.png', optimize=True)
 scaled(src, 256).save(ROOT / 'app' / 'public' / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 print('done')
