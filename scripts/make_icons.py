@@ -58,3 +58,6 @@ mask.convert('RGB').save(OUT / 'maskable-512-v2.png', optimize=True)
 scaled(src, 32).save(OUT / 'favicon-32-v2.png', optimize=True)
 scaled(src, 256).save(ROOT / 'app' / 'public' / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 print('done')
+
+# أيقونة اختصار سطح المكتب في ويندوز (Hesba.url يشير إليها): كل المقاسات التي يطلبها ويندوز.
+scaled(src, 256).save(ROOT / 'Hesba.ico', sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
