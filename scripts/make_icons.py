@@ -3,14 +3,14 @@
     python scripts/make_icons.py
 
 - icon-192 / icon-512 (purpose any): الصورة كما هي بزواياها الشفافة، لسطح المكتب وأندرويد.
-- apple-touch-icon-180: الآيفون لا يقبل الشفافية (تصير سوداء) ويقصّ الزوايا بنفسه،
-  فتُملأ الزوايا بلون الإطار البرتقالي.
+- apple-touch-icon-180: الآيفون لا يقبل الشفافية (تصير سوداء) ويقصّ الزوايا بنفسه بانحناء
+  أكبر من إطار الصورة، فتُرسم له أيقونة خاصة بإطار كامل (انظر apple_icon).
 - maskable-512: أندرويد يقصّ الأيقونة بأشكال مختلفة (دائرة، مربع مدوّر...)، فيوضع
   المحتوى داخل المنطقة الآمنة على خلفية الأيقونة الفاتحة.
 - favicon-32 و favicon.ico: لتبويب المتصفح.
 """
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'design' / 'icon' / 'hesba-icon-source.png'
@@ -31,7 +31,22 @@ def flat(bg) -> Image.Image:
 
 for px in (192, 512):
     scaled(src, px).save(OUT / f'icon-{px}.png', optimize=True)
-scaled(flat(FRAME), 180).convert('RGB').save(OUT / 'apple-touch-icon-180.png', optimize=True)
+def apple_icon(px: int = 180) -> Image.Image:
+    """الآيفون يقصّ الزوايا بانحناء أكبر من إطار الصورة فيقطعه، فتُرسم أيقونته من جديد:
+    خلفية برتقالية كاملة، وبطاقة فاتحة مدوّرة مبتعدة عن الحواف (لا يصلها القصّ)، والكتابة
+    في وسطها بهامش. تُرسم بأربعة أضعاف المقاس ثم تُصغَّر لتبقى الحواف ناعمة."""
+    big = px * 4
+    im = Image.new('RGBA', (big, big), FRAME)
+    inset, radius = round(big * 0.075), round(big * 0.19)
+    card = Image.new('L', (big, big), 0)
+    ImageDraw.Draw(card).rounded_rectangle((inset, inset, big - 1 - inset, big - 1 - inset), radius, fill=255)
+    im.paste(Image.new('RGBA', (big, big), INNER), (0, 0), card)
+    words = src.crop((105, 105, size - 105, size - 105))
+    side = round(big * 0.70)
+    im.alpha_composite(scaled(words, side), ((big - side) // 2, (big - side) // 2))
+    return scaled(im, px)
+
+apple_icon().convert('RGB').save(OUT / 'apple-touch-icon-180.png', optimize=True)
 
 # الكتابة وحدها (بلا الإطار وزواياه) توضع في 72% من المساحة: داخل الدائرة الآمنة لأندرويد (80%).
 inner = src.crop((105, 105, size - 105, size - 105))
